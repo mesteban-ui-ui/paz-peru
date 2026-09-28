@@ -51,8 +51,11 @@ export function useActaPdfGenerator() {
             tbody tr td{page-break-inside:avoid}
             @media print{body{padding:0}.paper{box-shadow:none;border:none}@page{size:A4;margin:10mm}.doc-table{font-size:10px}.doc-table th,.doc-table td{padding:4px 6px}}
         `;
-
-        const introText = `En la localidad de <strong>${actaPdf_escapeHtml(lugar)}</strong>, distrito de <strong>${actaPdf_escapeHtml(distrito)}</strong>, siendo las <strong>.............</strong> horas del día <strong>06 de octubre de 2025</strong>, se procede a la entrega y recepción de materiales/implementos al Sr (a) <strong>${actaPdf_escapeHtml(nombre)}</strong>, los cuales se detallan en la siguiente relación, en el marco de las actividades del proyecto antes mencionado.`;
+   const fechaTexto = (() => {
+       const d = new Date(`${fecha}T12:00:00`);
+       return isNaN(d) ? '.............' : d.toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
+   })();
+        const introText = `En la localidad de <strong>${actaPdf_escapeHtml(lugar)}</strong>, distrito de <strong>${actaPdf_escapeHtml(distrito)}</strong>, siendo las <strong>.............</strong> horas del día <strong>${fechaTexto}</strong>, se procede a la entrega y recepción de materiales/implementos al Sr (a) <strong>${actaPdf_escapeHtml(nombre)}</strong>, los cuales se detallan en la siguiente relación, en el marco de las actividades del proyecto antes mencionado.`;
 
         const checksHtml = `
             <div style="font-family: Arial, sans-serif; font-size:13px; line-height:1.5; margin-top:10px; max-width:700px;">
