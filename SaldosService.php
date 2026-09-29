@@ -132,6 +132,36 @@ class SaldosService
         return $saldo / 100;
     }
 
+    /**
+     * Saldo actual de TODAS las cuentas en una sola consulta agrupada.
+     * Antes, listar N cuentas hacía N consultas (una por cuenta); ahora es 1.
+     * Devuelve [cuenta_id => saldo].
+     */
+    public static function obtenerSaldosPorLote(): array
+    {
+        $iniciales = DB::table('cuentas_generales')->pluck('saldo_inicial', 'id');
+
+        $totales = DB::table('movimientos')
+            ->selectRaw('cuenta_general_id, COALESCE(SUM(deudor), 0) AS total_deudor, COALESCE(SUM(acreedor), 0) AS total_acreedor')
+            ->groupBy('cuenta_general_id')
+            ->get()
+            ->keyBy('cuenta_general_id');
+
+        $saldos = [];
+
+        foreach ($iniciales as $cuentaId => $saldoInicial) {
+            $fila = $totales->get($cuentaId);
+
+            $centavos = self::aCentavos($saldoInicial)
+                + ($fila ? self::aCentavos($fila->total_deudor) : 0)
+                - ($fila ? self::aCentavos($fila->total_acreedor) : 0);
+
+            $saldos[$cuentaId] = $centavos / 100;
+        }
+
+        return $saldos;
+    }
+
     // ---------------------------------------------------------------
     // Utilidades de dinero (centavos enteros)
     // ---------------------------------------------------------------
