@@ -14,11 +14,15 @@ class CuentaGeneralController extends Controller
 {
     public function index()
     {
-        $cuentas = CuentaGeneral::with('movimientos')->get();
+        // Antes: 1 consulta para traer las cuentas + 1 consulta POR CADA cuenta
+        // para su saldo (N+1). Ahora: 1 consulta para las cuentas + 1 consulta
+        // agrupada que trae el saldo de TODAS a la vez.
+        $cuentas = CuentaGeneral::all();
+        $saldos = SaldosService::obtenerSaldosPorLote();
 
-        foreach ($cuentas as $c) {
-            $c->saldo_actual = SaldosService::obtenerSaldoActualCuenta($c->id);
-        }
+        $cuentas->each(function (CuentaGeneral $c) use ($saldos) {
+            $c->saldo_actual = $saldos[$c->id] ?? floatval($c->saldo_inicial);
+        });
 
         return Inertia::render('Cuentas/Index', [
             'cuentas' => $cuentas

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\SaldosService;
 use Illuminate\Database\Eloquent\Model;
 
 class CuentaGeneral extends Model
@@ -18,12 +19,14 @@ class CuentaGeneral extends Model
         'saldo_inicial' => 'decimal:2',
     ];
 
-    protected $appends = ['saldo']; // 👈 Para que siempre devuelva el saldo calculado
+    // 👇 Ya NO se auto-calcula en cada carga (evita una consulta extra por cuenta).
+    //    Cuando de verdad necesites el saldo, usa $cuenta->saldo (el accesor de abajo)
+    //    o, para varias cuentas a la vez, SaldosService::obtenerSaldosPorLote().
 
     public function movimientos()
     {
         return $this->hasMany(Movimiento::class, 'cuenta_general_id')
-            ->orderBy('fecha_operacion')
+            ->orderBy('numero')   // 👈 mismo orden contable que SaldosService: numero, id
             ->orderBy('id');
     }
 
@@ -32,18 +35,13 @@ class CuentaGeneral extends Model
         return $this->hasMany(Subcuenta::class, 'cuenta_id');
     }
 
-    // 👇 CALCULA SIEMPRE EL SALDO REAL
+    /**
+     * Saldo actual real, calculado igual que en toda la app (SaldosService).
+     * Antes tomaba el `saldo` del último movimiento por fecha_operacion,
+     * lo que podía no coincidir con el orden contable oficial (numero, id).
+     */
     public function getSaldoAttribute()
     {
-        // Buscar último movimiento registrado
-        $ultimo = $this->movimientos()->orderByDesc('id')->first();
-
-        // Si existe, devolver su saldo
-        if ($ultimo) {
-            return $ultimo->saldo;
-        }
-
-        // Si no hay movimientos → devolver saldo inicial
-        return $this->saldo_inicial ?? 0;
+        return SaldosService::obtenerSaldoActualCuenta($this->id);
     }
 }

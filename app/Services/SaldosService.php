@@ -1,157 +1,153 @@
 <?php
 
-namespace App\Services;
+namespace Tests\Feature\Contabilidad;
 
 use App\Models\CuentaGeneral;
+use App\Models\Movimiento;
 use App\Models\Subcuenta;
-use Illuminate\Support\Facades\DB;
+use App\Models\SubcuentaMovimiento;
+use App\Services\SaldosService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
-/**
- * Único lugar donde se calculan saldos de Cuentas y Subcuentas.
- *
- * Reglas (ver SPEC.md, sección "Reglas de arquitectura"):
- *  - El dinero se calcula en CENTAVOS ENTEROS (nunca con floats acumulados).
- *  - Orden contable de una cuenta: numero ASC, id ASC.
- *  - Orden de una subcuenta: id ASC.
- *  - Se recorre una sola vez y solo se escriben las filas cuyo saldo cambió.
- *  - Las firmas públicas se mantienen igual que antes: no hay que tocar controladores.
- */
-class SaldosService
+class SaldosServiceTest extends TestCase
 {
-    /**
-     * Recalcula TODOS los saldos acumulados de una cuenta general.
-     * Devuelve el saldo final (float, 2 decimales).
-     */
-    public static function recalcularCuenta($cuentaId): float
+    use RefreshDatabase;
+
+    /** Cuenta sin movimientos: el saldo es el saldo inicial. */
+    public function test_cuenta_sin_movimientos_devuelve_saldo_inicial(): void
     {
-        return DB::transaction(function () use ($cuentaId) {
+        $cuenta = CuentaGeneral::create([
+            'nombre' => 'Cuenta sin movimientos',
+            'saldo_inicial' => 500,
+        ]);
 
-            // Bloquea la cuenta: dos recálculos simultáneos se ponen en fila.
-            $cuenta = CuentaGeneral::query()->lockForUpdate()->find($cuentaId);
-            if (! $cuenta) {
-                return 0.0;
-            }
+        $saldo = SaldosService::obtenerSaldoActualCuenta($cuenta->id);
 
-            $saldo = self::aCentavos($cuenta->saldo_inicial);
-            $subcuentasAfectadas = [];
+        $this->assertEquals(500.0, $saldo);
+    }
 
-            $filas = DB::table('movimientos')
-                ->where('cuenta_general_id', $cuentaId)
-                ->orderBy('numero')
-                ->orderBy('id')
-                ->get(['id', 'deudor', 'acreedor', 'saldo', 'subcuenta_id']);
+    /** El orden contable oficial es numero ASC, luego id ASC (no la fecha, no el id de creación). */
+    public function test_movimientos_con_mismo_numero_respetan_el_orden_por_id(): void
+    {
+        $cuenta = CuentaGeneral::create([
+            'nombre' => 'Cuenta de prueba',
+            'saldo_inicial' => 0,
+        ]);
 
-            foreach ($filas as $fila) {
-                $saldo += self::aCentavos($fila->deudor) - self::aCentavos($fila->acreedor);
+        // Mismo "numero" en los tres: el orden real depende del id (orden de inserción).
+        Movimiento::create([
+            'cuenta_general_id' => $cuenta->id,
+            'numero' => 1,
+            'fecha_operacion' => '2026-01-05', // fecha "fuera de orden" a propósito
+            'deudor' => 100,
+            'acreedor' => 0,
+        ]);
 
-                // Solo escribe si el saldo guardado es distinto del calculado.
-                if (self::aCentavos($fila->saldo) !== $saldo) {
-                    DB::table('movimientos')
-                        ->where('id', $fila->id)
-                        ->update(['saldo' => self::formatear($saldo)]);
-                }
+        Movimiento::create([
+            'cuenta_general_id' => $cuenta->id,
+            'numero' => 1,
+            'fecha_operacion' => '2026-01-01',
+            'deudor' => 0,
+            'acreedor' => 30,
+        ]);
 
-                if ($fila->subcuenta_id) {
-                    $subcuentasAfectadas[$fila->subcuenta_id] = true;
-                }
-            }
+        Movimiento::create([
+            'cuenta_general_id' => $cuenta->id,
+            'numero' => 1,
+            'fecha_operacion' => '2026-01-10',
+            'deudor' => 50,
+            'acreedor' => 0,
+        ]);
 
-            // Cada subcuenta se recalcula UNA sola vez (antes se hacía por cada movimiento).
-            foreach (array_keys($subcuentasAfectadas) as $subcuentaId) {
-                self::recalcularSubcuenta($subcuentaId);
-            }
+        // 0 + 100 - 30 + 50 = 120, sin importar el orden de las fechas.
+        $saldo = SaldosService::obtenerSaldoActualCuenta($cuenta->id);
+        $this->assertEquals(120.0, $saldo);
 
-            return $saldo / 100;
-        }, 3); // hasta 3 intentos si MySQL detecta un deadlock
+        SaldosService::recalcularCuenta($cuenta->id);
+
+        $saldos = Movimiento::where('cuenta_general_id', $cuenta->id)
+            ->orderBy('numero')
+            ->orderBy('id')
+            ->pluck('saldo')
+            ->map(fn ($v) => (float) $v)
+            ->all();
+
+        // Acumulado fila a fila, en el orden numero+id: 100, 70, 120
+        $this->assertEquals([100.0, 70.0, 120.0], $saldos);
+    }
+
+    /** Recalcular dos veces seguidas debe dar exactamente el mismo resultado. */
+    public function test_recalcular_dos_veces_es_idempotente(): void
+    {
+        $cuenta = CuentaGeneral::create([
+            'nombre' => 'Cuenta idempotente',
+            'saldo_inicial' => 1000,
+        ]);
+
+        Movimiento::create([
+            'cuenta_general_id' => $cuenta->id,
+            'numero' => 1,
+            'fecha_operacion' => '2026-02-01',
+            'deudor' => 250.55,
+            'acreedor' => 0,
+        ]);
+
+        Movimiento::create([
+            'cuenta_general_id' => $cuenta->id,
+            'numero' => 2,
+            'fecha_operacion' => '2026-02-02',
+            'deudor' => 0,
+            'acreedor' => 80.30,
+        ]);
+
+        $primeraVez = SaldosService::recalcularCuenta($cuenta->id);
+        $segundaVez = SaldosService::recalcularCuenta($cuenta->id);
+
+        $this->assertEquals($primeraVez, $segundaVez);
+        $this->assertEquals(1170.25, $segundaVez);
     }
 
     /**
-     * Recalcula los saldos de una subcuenta y actualiza subcuentas.saldo_actual.
+     * La subcuenta (fondo) lleva su propio historial en `subcuentas_movimientos`.
+     * Al recalcular la cuenta general, cada fondo afectado se recalcula UNA sola vez
+     * y queda con el saldo correcto.
      */
-    public static function recalcularSubcuenta($subcuentaId): float
+    public function test_recalcular_cuenta_actualiza_saldo_de_subcuenta(): void
     {
-        return DB::transaction(function () use ($subcuentaId) {
+        $cuenta = CuentaGeneral::create([
+            'nombre' => 'Cuenta con fondo',
+            'saldo_inicial' => 0,
+        ]);
 
-            $subcuenta = Subcuenta::query()->lockForUpdate()->find($subcuentaId);
-            if (! $subcuenta) {
-                return 0.0;
-            }
+        $fondo = Subcuenta::create([
+            'cuenta_id' => $cuenta->id,
+            'nombre' => 'Fondo de viáticos',
+            'saldo_inicial' => 200,
+        ]);
 
-            $saldo = self::aCentavos($subcuenta->saldo_inicial);
+        // El movimiento en la cuenta general que queda ligado al fondo...
+        Movimiento::create([
+            'cuenta_general_id' => $cuenta->id,
+            'numero' => 1,
+            'fecha_operacion' => '2026-03-01',
+            'deudor' => 100,
+            'acreedor' => 0,
+            'subcuenta_id' => $fondo->id,
+        ]);
 
-            $filas = DB::table('subcuentas_movimientos')
-                ->where('subcuenta_id', $subcuentaId)
-                ->orderBy('id')
-                ->get(['id', 'deudor', 'acreedor', 'saldo']);
+        // ...y su contrapartida en el historial propio del fondo (igual que hace MovimientoController).
+        SubcuentaMovimiento::create([
+            'subcuenta_id' => $fondo->id,
+            'fecha' => '2026-03-01',
+            'descripcion' => 'Salida de fondo',
+            'deudor' => 0,
+            'acreedor' => 100,
+        ]);
 
-            foreach ($filas as $fila) {
-                $saldo += self::aCentavos($fila->deudor) - self::aCentavos($fila->acreedor);
+        SaldosService::recalcularCuenta($cuenta->id);
 
-                if (self::aCentavos($fila->saldo) !== $saldo) {
-                    DB::table('subcuentas_movimientos')
-                        ->where('id', $fila->id)
-                        ->update(['saldo' => self::formatear($saldo)]);
-                }
-            }
-
-            DB::table('subcuentas')
-                ->where('id', $subcuentaId)
-                ->update([
-                    'saldo_actual' => self::formatear($saldo),
-                    'updated_at'   => now(),
-                ]);
-
-            return $saldo / 100;
-        }, 3);
-    }
-
-    /**
-     * Saldo actual de una cuenta SIN modificar la BD.
-     * Usa SUM() en MySQL: el saldo final no depende del orden de los movimientos,
-     * así que no hace falta cargar todos los registros en memoria.
-     */
-    public static function obtenerSaldoActualCuenta($cuentaId): float
-    {
-        $saldoInicial = DB::table('cuentas_generales')
-            ->where('id', $cuentaId)
-            ->value('saldo_inicial');
-
-        if ($saldoInicial === null) {
-            return 0.0;
-        }
-
-        $totales = DB::table('movimientos')
-            ->where('cuenta_general_id', $cuentaId)
-            ->selectRaw('COALESCE(SUM(deudor), 0) AS total_deudor, COALESCE(SUM(acreedor), 0) AS total_acreedor')
-            ->first();
-
-        $saldo = self::aCentavos($saldoInicial)
-            + self::aCentavos($totales->total_deudor)
-            - self::aCentavos($totales->total_acreedor);
-
-        return $saldo / 100;
-    }
-
-    // ---------------------------------------------------------------
-    // Utilidades de dinero (centavos enteros)
-    // ---------------------------------------------------------------
-
-    /** "1234.56" | 1234.56 | null  →  123456 */
-    private static function aCentavos(mixed $valor): int
-    {
-        if ($valor === null || $valor === '') {
-            return 0;
-        }
-
-        return (int) round(((float) $valor) * 100);
-    }
-
-    /** 123456 → "1234.56"  (string exacto para guardar en DECIMAL) */
-    private static function formatear(int $centavos): string
-    {
-        $signo = $centavos < 0 ? '-' : '';
-        $abs   = abs($centavos);
-
-        return sprintf('%s%d.%02d', $signo, intdiv($abs, 100), $abs % 100);
+        // 200 inicial - 100 = 100
+        $this->assertEquals(100.0, (float) $fondo->fresh()->saldo_actual);
     }
 }
