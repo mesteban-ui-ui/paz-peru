@@ -285,88 +285,66 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
     Route::get('/categorias', [CategoriaController::class, 'index'])->name('categorias.index');
     Route::get('/unidades-medida', [UnidadMedidaController::class, 'index'])->name('unidades_medida.index');
     Route::get('/solicitantes', [SolicitanteController::class, 'index'])->name('solicitantes.index');
+
+
+    /* Cuentas (Inertia pages) */
+    Route::get('/cuentas', [CuentaGeneralController::class, 'index'])->name('cuentas.index');
+    Route::get('/cuentas/create', [CuentaGeneralController::class, 'create'])->name('cuentas.create');
+    Route::post('/cuentas', [CuentaGeneralController::class, 'store'])->name('cuentas.store');
+    Route::get('/cuentas/{id}', [CuentaGeneralController::class, 'show'])->name('cuentas.show');
+    Route::get('/cuentas/{id}/edit', [CuentaGeneralController::class, 'edit'])->name('cuentas.edit');
+    Route::put('/cuentas/{id}', [CuentaGeneralController::class, 'update'])->name('cuentas.update');
+    Route::delete('/cuentas/{id}', [CuentaGeneralController::class, 'destroy'])->name('cuentas.destroy');
+
+    /* Fondos page (Inertia) */
+    Route::get('/cuentas/{id}/fondos', function ($id) {
+        $cuenta = \App\Models\CuentaGeneral::findOrFail($id);
+        $fondos = \App\Models\Subcuenta::where('cuenta_id', $id)->with('movimientos')->get();
+        return Inertia::render('Fondos/Index', ['cuenta' => $cuenta, 'fondos' => $fondos]);
+    })->name('cuentas.fondos');
+
+    // MOVIMIENTOS GENERALES
+    Route::get('/movimientos', [MovimientoController::class, 'index'])->name('movimientos.index');
+    Route::get('/movimientos/create', [MovimientoController::class, 'create'])->name('movimientos.create');
+    Route::post('/movimientos', [MovimientoController::class, 'store'])->name('movimientos.store');
+    Route::get('/movimientos/{id}', [MovimientoController::class, 'show'])->name('movimientos.show');
+    Route::get('/movimientos/{id}/edit', [MovimientoController::class, 'edit'])->name('movimientos.edit');
+    Route::put('/movimientos/{id}', [MovimientoController::class, 'update'])->name('movimientos.update');
+    Route::delete('/movimientos/{id}', [MovimientoController::class, 'destroy'])->name('movimientos.destroy');
+
+    // Fondos
+    Route::get('/fondos', [SubcuentaController::class, 'index'])->name('fondos.index');
+    Route::get('/fondos/create', [SubcuentaController::class, 'create'])->name('fondos.create');
+    Route::post('/fondos', [SubcuentaController::class, 'store'])->name('fondos.store');
+    Route::get('/fondos/{id}/edit', [SubcuentaController::class, 'edit'])->name('fondos.edit');
+    Route::put('/fondos/{id}', [SubcuentaController::class, 'update'])->name('fondos.update');
+    Route::delete('/fondos/{id}', [SubcuentaController::class, 'destroy'])->name('fondos.destroy');
+    Route::get('/fondos/{id}/detalle', [SubcuentaController::class, 'show'])->name('fondos.detalle');
+
+    // Recalculos / utilidades
+    Route::post('/cuentas/{cuenta}/recalcular', [CuentaGeneralController::class, 'recalcular'])
+        ->name('cuentas.recalcular')
+        ->where('cuenta', '[0-9]+');
+    Route::post('/cuentas/recalcular-todo', [CuentaGeneralController::class, 'recalcularTodo'])
+        ->name('cuentas.recalcular.todo');
+    Route::post('/subcuentas/recalcular-saldos', [SubcuentaController::class, 'recalcularSaldos'])
+        ->name('subcuentas.recalcular');
+
+    // Pendientes
+    Route::post('/movimientos/{id}/toggle-pendiente', [MovimientoController::class, 'togglePendiente'])->name('movimientos.toggle_pendiente');
+    Route::get('/cuentas/{cuentaId}/pendientes-activos', [MovimientoController::class, 'pendientesActivos'])->name('cuentas.pendientes_activos');
+    Route::post('/pendientes/{pendienteId}/saldar', [MovimientoController::class, 'saldarPendiente'])->name('pendientes.saldar');
+
+    // Orden
+    Route::get('/orden', [OrdenController::class, 'index'])->name('orden.index');
+    Route::post('/orden/{tabla}/mover-posicion/{id}', [OrdenController::class, 'moverAPosicion'])->name('orden.mover_posicion');
+    Route::get('/orden/{tabla}', [OrdenController::class, 'cargar'])->name('orden.cargar');
+    Route::post('/orden/{tabla}/subir/{id}', [OrdenController::class, 'subir'])->name('orden.subir');
+    Route::post('/orden/{tabla}/bajar/{id}', [OrdenController::class, 'bajar'])->name('orden.bajar');
+    Route::post('/orden/{tabla}/agregar', [OrdenController::class, 'agregar'])->name('orden.agregar');
+
+    Route::post('/movimientos/{id}/dividir', [MovimientoController::class, 'dividirMovimiento'])->name('movimientos.dividir');
 });
-
-
-/* Cuentas (Inertia pages) */
-Route::get('/cuentas', [CuentaGeneralController::class, 'index'])->name('cuentas.index');
-Route::get('/cuentas/create', [CuentaGeneralController::class, 'create'])->name('cuentas.create');
-Route::post('/cuentas', [CuentaGeneralController::class, 'store'])->name('cuentas.store');
-Route::get('/cuentas/{id}', [CuentaGeneralController::class, 'show'])->name('cuentas.show');
-Route::get('/cuentas/{id}/edit', [CuentaGeneralController::class, 'edit'])->name('cuentas.edit');
-Route::put('/cuentas/{id}', [CuentaGeneralController::class, 'update'])->name('cuentas.update');
-Route::delete('/cuentas/{id}', [CuentaGeneralController::class, 'destroy'])->name('cuentas.destroy');
-
-/* Fondos page (Inertia) */
-Route::get('/cuentas/{id}/fondos', function ($id) {
-    $cuenta = \App\Models\CuentaGeneral::findOrFail($id);
-    $fondos = \App\Models\Subcuenta::where('cuenta_id', $id)->with('movimientos')->get();
-    return Inertia::render('Fondos/Index', ['cuenta' => $cuenta, 'fondos' => $fondos]);
-})->name('cuentas.fondos');
-
-//apis:
-// MOVIMIENTOS GENERALES
-Route::get('/movimientos', [MovimientoController::class, 'index']);
-Route::get('/movimientos/create', [MovimientoController::class, 'create'])->name('movimientos.create');
-Route::get('/movimientos/{id}/edit', [MovimientoController::class, 'edit'])->name('movimientos.edit');
-
-Route::post('/movimientos', [MovimientoController::class, 'store']);
-
-Route::get('/movimientos/{id}', [MovimientoController::class, 'show']);
-Route::put('/movimientos/{id}', [MovimientoController::class, 'update']); // ✔ FALTABA
-Route::delete('/movimientos/{id}', [MovimientoController::class, 'destroy']);
-
-// Fondos API
-// FONDOS (Subcuentas)
-Route::get("/fondos",        [SubcuentaController::class, "index"])->name("fondos.index");
-Route::get("/fondos/create", [SubcuentaController::class, "create"])->name("fondos.create");
-Route::post("/fondos",       [SubcuentaController::class, "store"])->name("fondos.store");
-Route::get("/fondos/{id}/edit", [SubcuentaController::class, "edit"])->name("fondos.edit");
-Route::put("/fondos/{id}",      [SubcuentaController::class, "update"])->name("fondos.update");
-Route::delete("/fondos/{id}",   [SubcuentaController::class, "destroy"])->name("fondos.destroy");
-
-Route::get('/fondos/{id}/detalle', [SubcuentaController::class, 'show'])
-    ->name('fondos.detalle');
-
-
-// API para actualizar cuenta (saldo inicial...)
-Route::put('/cuentas/{id}', [CuentaGeneralController::class, 'update']); // ya definido en web controller
-// Rutas para cuentas
-Route::resource('cuentas', CuentaGeneralController::class);
-
-Route::resource('cuentas', CuentaGeneralController::class);
-
-// Ruta para recalcular (debe ir ANTES del resource)
-Route::post('/cuentas/{cuenta}/recalcular', [CuentaGeneralController::class, 'recalcular'])
-    ->name('cuentas.recalcular')
-    ->where('cuenta', '[0-9]+');
-
-// Ruta para recalcular todo
-Route::post('/cuentas/recalcular-todo', [CuentaGeneralController::class, 'recalcularTodo'])
-    ->name('cuentas.recalcular.todo');
-
-Route::post(
-    '/subcuentas/recalcular-saldos',
-    [SubcuentaController::class, 'recalcularSaldos']
-)->name('subcuentas.recalcular');
-// Rutas para pendientes
-Route::post('/movimientos/{id}/toggle-pendiente', [MovimientoController::class, 'togglePendiente']);
-Route::get('/cuentas/{cuentaId}/pendientes-activos', [MovimientoController::class, 'pendientesActivos']);
-Route::post('/pendientes/{pendienteId}/saldar', [MovimientoController::class, 'saldarPendiente']);
-
-// Rutas para orden
-Route::get('/orden', [OrdenController::class, 'index']);
-
-Route::post('/orden/{tabla}/mover-posicion/{id}', [OrdenController::class, 'moverAPosicion']);
-Route::get('/orden/{tabla}', [OrdenController::class, 'cargar']);
-Route::post('/orden/{tabla}/subir/{id}', [OrdenController::class, 'subir']);
-Route::post('/orden/{tabla}/bajar/{id}', [OrdenController::class, 'bajar']);
-Route::post('/orden/{tabla}/agregar', [OrdenController::class, 'agregar']);
-
-Route::post(
-    '/movimientos/{id}/dividir',
-    [MovimientoController::class, 'dividirMovimiento']
-)->name('movimientos.dividir');
 
 
 require __DIR__ . '/auth.php';

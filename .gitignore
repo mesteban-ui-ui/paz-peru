@@ -26,3 +26,4 @@ Thumbs.db
 .env
 /storage/logs/*.log
 *.sql
+database/opencode-desktop-win-x64.exe

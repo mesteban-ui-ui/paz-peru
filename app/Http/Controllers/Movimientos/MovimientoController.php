@@ -219,20 +219,9 @@ class MovimientoController extends Controller
     /**
      * Actualizar movimiento
      */
-    public function update(Request $request, $id)
+    public function update(UpdateMovimientoRequest $request, $id)
     {
-        $data = $request->validate([
-            'fecha_operacion' => 'required|date',
-            'medio_pago' => 'nullable|string',
-            'descripcion' => 'required|string',
-            'comentario' => 'nullable|string',
-            'deudor' => 'nullable|numeric',
-            'acreedor' => 'nullable|numeric',
-            'subcuenta_id' => 'nullable|exists:subcuentas,id',
-            'es_pendiente' => 'nullable|boolean',
-            'movimiento_pendiente_id' => 'nullable|exists:movimientos,id',
-        ]);
-
+        $data = $request->validated();
         $data['deudor'] = $data['deudor'] ?? 0;
         $data['acreedor'] = $data['acreedor'] ?? 0;
         $data['es_pendiente'] = $data['es_pendiente'] ?? false;
