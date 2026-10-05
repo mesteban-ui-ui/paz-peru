@@ -10,7 +10,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProyectoController;
 use App\Http\Controllers\ProyectoExportController;
 use App\Http\Controllers\SalidaPdfController;
-use App\Http\Controllers\SalidaDebugController;
+
 use App\Http\Controllers\AmMovimientoController;
 use App\Http\Controllers\ProyectoEasyController;
 use App\Http\Controllers\ProyectoContabilidadExportController;
@@ -98,7 +98,6 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
     // Export global de proyecto
     Route::get('/proyecto/{proyecto}/exportar', [ProyectoExportController::class, 'exportarProyecto'])
         ->name('proyecto.exportar');
-    Route::get('/proyectos/{proyecto}/salidas/producto/{codigo}/debug', [SalidaDebugController::class, 'porProductoDebug']);
 
     // Grupo de rutas que pertenecen a un proyecto específico
     Route::prefix('proyectos/{proyecto}')->name('proyectos.')->group(function () {
@@ -297,11 +296,7 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
     Route::delete('/cuentas/{id}', [CuentaGeneralController::class, 'destroy'])->name('cuentas.destroy');
 
     /* Fondos page (Inertia) */
-    Route::get('/cuentas/{id}/fondos', function ($id) {
-        $cuenta = \App\Models\CuentaGeneral::findOrFail($id);
-        $fondos = \App\Models\Subcuenta::where('cuenta_id', $id)->with('movimientos')->get();
-        return Inertia::render('Fondos/Index', ['cuenta' => $cuenta, 'fondos' => $fondos]);
-    })->name('cuentas.fondos');
+    Route::get('/cuentas/{id}/fondos', [SubcuentaController::class, 'porCuenta'])->name('cuentas.fondos');
 
     // MOVIMIENTOS GENERALES
     Route::get('/movimientos', [MovimientoController::class, 'index'])->name('movimientos.index');
@@ -346,5 +341,6 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
     Route::post('/movimientos/{id}/dividir', [MovimientoController::class, 'dividirMovimiento'])->name('movimientos.dividir');
 });
 
+    require __DIR__ . '/actas.php';
 
 require __DIR__ . '/auth.php';

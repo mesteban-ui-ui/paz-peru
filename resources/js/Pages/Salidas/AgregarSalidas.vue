@@ -21,9 +21,12 @@ const form = reactive({
   codigo2: String(new Date().getFullYear()),
   persona_id: null,
   nombre: '',
+  dni: '',
   lugar: '',
   distrito: '',
   fecha: new Date().toISOString().slice(0, 10),
+  hora: '',
+  tipo_uso: '',
   producto_code: '',
   producto_label: '',
   cantidad: '',
@@ -487,6 +490,70 @@ const finalizeSave = async (options = { maintain: false }) => {
   }
 };
 
+/* ---------- Guardar acta y abrir la hoja de impresión (backend actas) ---------- */
+const guardarEImprimirActa = async () => {
+  if (!draft.value || draft.value.length === 0) {
+    Swal.fire('Atención', 'No hay items en el borrador para guardar e imprimir.', 'warning');
+    return;
+  }
+
+  if (!form.nombre || !form.lugar || !form.distrito) {
+    Swal.fire('Faltan datos', 'Completa nombre, lugar y distrito antes de guardar el acta.', 'warning');
+    return;
+  }
+
+  const items = draft.value.map((it) => ({
+    producto: it.producto_label || it.producto,
+    um: it.um || null,
+    cantidad: Number(it.cantidad),
+  }));
+
+  const payload = {
+    fecha: form.fecha,
+    hora: form.hora || null,
+    nombre: form.nombre,
+    dni: form.dni || null,
+    lugar: form.lugar,
+    distrito: form.distrito,
+    tipo_uso: form.tipo_uso || null,
+    items,
+  };
+
+  try {
+    Swal.fire({ title: 'Guardando acta...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const res = await axios.post(`/proyectos/${props.proyecto.id}/actas`, payload);
+    Swal.close();
+
+    if (!res.data?.url_imprimir) {
+      Swal.fire('Error', 'No se obtuvo la URL de impresión del acta.', 'error');
+      return;
+    }
+
+    window.open(res.data.url_imprimir, '_blank');
+
+    draft.value = [];
+    form.persona_id = null;
+    form.nombre = '';
+    form.dni = '';
+    form.hora = '';
+    form.lugar = '';
+    form.distrito = '';
+    form.tipo_uso = '';
+    form.fecha = new Date().toISOString().slice(0, 10);
+    resetProductFields();
+    incrementCombinedCode2(1);
+    await fetchUltimoActa();
+  } catch (error) {
+    Swal.close();
+    if (error.response?.status === 422 && error.response.data?.errors) {
+      const errs = Object.values(error.response.data.errors).flat();
+      Swal.fire('Error de validación', errs.join('<br>'), 'error');
+      return;
+    }
+    Swal.fire('Error', error.response?.data?.message || 'No se pudo guardar e imprimir el acta.', 'error');
+  }
+};
+
 /* ---------- Código acta helpers (números) ---------- */
 const codeParts2 = ['codigo1', 'codigo2'];
 const codeSizes2 = [3, 4];
@@ -510,6 +577,31 @@ const incrementCombinedCode2 = (delta = 1) => {
   const nxt = cur + delta;
   setCombinedCodeFromNumber2(nxt);
 };
+
+/* ---------- Actas guardadas del proyecto (reimprimir) ---------- */
+const actasGuardadas = ref([]);
+const actasCargando = ref(false);
+
+const fetchActasGuardadas = async () => {
+  actasCargando.value = true;
+  try {
+    const res = await axios.get(`/proyectos/${props.proyecto.id}/actas`);
+    actasGuardadas.value = Array.isArray(res.data?.actas) ? res.data.actas : [];
+  } catch (err) {
+    console.error('fetchActasGuardadas error', err);
+    actasGuardadas.value = [];
+  } finally {
+    actasCargando.value = false;
+  }
+};
+
+const reimprimirActa = (acta) => {
+  window.open(acta.url_imprimir, '_blank');
+};
+
+onMounted(() => {
+  fetchActasGuardadas();
+});
 
 /* ---------- Inventario helpers ---------- */
 const debounce = (fn, wait = 300) => {
@@ -728,6 +820,10 @@ const mostrarInfoStock = computed(() => {
 
               <!-- hidden persona_id (se queda vacío si es persona nueva) -->
               <input type="hidden" :value="form.persona_id" />
+
+              <label class="block font-semibold mt-3 mb-1 text-gray-700 dark:text-gray-200">DNI</label>
+              <input v-model="form.dni" type="text" placeholder="Opcional"
+                class="w-full p-2 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 focus:outline-none" />
             </div>
 
             <!-- Lugar y distrito -->
@@ -747,6 +843,27 @@ const mostrarInfoStock = computed(() => {
             <label class="block font-semibold mb-1 text-gray-700 dark:text-gray-200">Fecha</label>
             <input v-model="form.fecha" type="date"
               class="p-2 rounded bg-white dark:bg-gray-700 w-full text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 focus:outline-none" />
+          </div>
+
+          <!-- Hora y tipo de uso -->
+          <div class="mt-4 grid grid-cols-2 gap-4">
+            <div>
+              <label class="block font-semibold mb-1 text-gray-700 dark:text-gray-200">Hora</label>
+              <input v-model="form.hora" type="time"
+                class="p-2 rounded bg-white dark:bg-gray-700 w-full text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 focus:outline-none" />
+            </div>
+
+            <div>
+              <label class="block font-semibold mb-1 text-gray-700 dark:text-gray-200">Tipo de uso</label>
+              <select v-model="form.tipo_uso"
+                class="p-2 rounded bg-white dark:bg-gray-700 w-full text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 focus:outline-none">
+                <option value="">Seleccione...</option>
+                <option value="personal">Personal</option>
+                <option value="comunidad">Comunidad</option>
+                <option value="capacitacion">Capacitación</option>
+                <option value="operativo">Operativo</option>
+              </select>
+            </div>
           </div>
 
           <hr class="my-4 border-gray-200 dark:border-gray-700" />
@@ -864,6 +981,11 @@ const mostrarInfoStock = computed(() => {
               Finalizar y Guardar
             </button>
 
+            <button @click="guardarEImprimirActa"
+              class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded focus:outline-none focus:ring-2 focus:ring-blue-300">
+              Guardar e imprimir
+            </button>
+
             <button @click="clearDraft"
               class="bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 px-4 py-2 rounded text-gray-800 dark:text-gray-100 focus:outline-none">
               Limpiar borrador
@@ -932,6 +1054,42 @@ const mostrarInfoStock = computed(() => {
                 </button>
               </div>
             </div>
+          </div>
+
+          <!-- Actas ya guardadas del proyecto -->
+          <div class="bg-white dark:bg-gray-900 p-4 rounded shadow">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-bold text-gray-900 dark:text-gray-100">Actas del proyecto</h3>
+              <button @click="fetchActasGuardadas"
+                class="px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100">
+                Actualizar
+              </button>
+            </div>
+
+            <div v-if="actasCargando" class="text-sm text-gray-500 dark:text-gray-400">Cargando…</div>
+
+            <div v-else-if="!actasGuardadas.length"
+              class="p-3 text-sm text-gray-500 dark:text-gray-400 border rounded bg-gray-50 dark:bg-gray-800">
+              Aún no hay actas guardadas.
+            </div>
+
+            <ul v-else class="space-y-2 max-h-72 overflow-auto">
+              <li v-for="a in actasGuardadas" :key="a.id"
+                class="flex items-center justify-between gap-2 p-2 border rounded bg-gray-50 dark:bg-gray-800">
+                <div class="min-w-0">
+                  <div class="font-medium text-gray-900 dark:text-gray-100 truncate">
+                    {{ a.n_acta }}
+                  </div>
+                  <div class="text-xs text-gray-500 dark:text-gray-400 truncate">
+                    {{ a.fecha }} — {{ a.nombre }}
+                  </div>
+                </div>
+                <button @click="reimprimirActa(a)"
+                  class="flex-shrink-0 px-2 py-1 text-xs rounded bg-blue-600 hover:bg-blue-700 text-white">
+                  Reimprimir
+                </button>
+              </li>
+            </ul>
           </div>
         </aside>
       </div>

@@ -12,9 +12,14 @@ export function useActaPdfGenerator() {
 
     // Generar HTML del acta
     const actaPdf2_generateActaHTML = ({ nActa, nombre, lugar, distrito, fecha, items, proyectoNombre, logoData = null }) => {
+        const fechaTexto = (() => {
+            const d = new Date(`${fecha}T12:00:00`);
+            return isNaN(d) ? '.............' : d.toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
+        })();
+
         const rows = (items || []).map((it) => {
-            const productoLabel = actaPdf_escapeHtml(it.producto_label || it.producto || it.producto_code || '—');
-            const um = actaPdf_escapeHtml(it.um || '—');
+            const productoLabel = actaPdf_escapeHtml(it.producto_label || it.producto || it.producto_code || '-');
+            const um = actaPdf_escapeHtml(it.um || '-');
             const qty = actaPdf_escapeHtml(Number(it.cantidad || 0));
             return `<tr>
                 <td style="padding:6px;vertical-align:top">${productoLabel}</td>
@@ -51,10 +56,6 @@ export function useActaPdfGenerator() {
             tbody tr td{page-break-inside:avoid}
             @media print{body{padding:0}.paper{box-shadow:none;border:none}@page{size:A4;margin:10mm}.doc-table{font-size:10px}.doc-table th,.doc-table td{padding:4px 6px}}
         `;
-   const fechaTexto = (() => {
-       const d = new Date(`${fecha}T12:00:00`);
-       return isNaN(d) ? '.............' : d.toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
-   })();
         const introText = `En la localidad de <strong>${actaPdf_escapeHtml(lugar)}</strong>, distrito de <strong>${actaPdf_escapeHtml(distrito)}</strong>, siendo las <strong>.............</strong> horas del día <strong>${fechaTexto}</strong>, se procede a la entrega y recepción de materiales/implementos al Sr (a) <strong>${actaPdf_escapeHtml(nombre)}</strong>, los cuales se detallan en la siguiente relación, en el marco de las actividades del proyecto antes mencionado.`;
 
         const checksHtml = `

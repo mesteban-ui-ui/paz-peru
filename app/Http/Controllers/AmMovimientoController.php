@@ -720,7 +720,7 @@ public function subirConId(Request $request, $id)
 
 public function bajarConId($tabla, $id)
 {
-    Log::info('BAJAR - inicio', [
+    Log::debug('BAJAR - inicio', [
         'tabla' => $tabla,
         'id' => $id
     ]);
@@ -733,7 +733,7 @@ public function bajarConId($tabla, $id)
     DB::beginTransaction();
     try {
         $actual = DB::table($tabla)->where('id', $id)->first();
-        Log::info('BAJAR - actual', ['data' => $actual]);
+        Log::debug('BAJAR - actual', ['data' => $actual]);
 
         if (!$actual) {
             Log::error('BAJAR - registro actual no encontrado');
@@ -745,7 +745,7 @@ public function bajarConId($tabla, $id)
             ->orderBy('id', 'asc')
             ->first();
 
-        Log::info('BAJAR - siguiente', ['data' => $siguiente]);
+        Log::debug('BAJAR - siguiente', ['data' => $siguiente]);
 
         if (!$siguiente) {
             Log::warning('BAJAR - no hay siguiente');
@@ -753,20 +753,20 @@ public function bajarConId($tabla, $id)
         }
 
         $tempId = -1 * rand(1, 999999);
-        Log::info('BAJAR - tempId generado', ['tempId' => $tempId]);
+        Log::debug('BAJAR - tempId generado', ['tempId' => $tempId]);
 
         DB::table($tabla)->where('id', $actual->id)->update(['id' => $tempId]);
-        Log::info('BAJAR - actual movido a tempId');
+        Log::debug('BAJAR - actual movido a tempId');
 
         DB::table($tabla)->where('id', $siguiente->id)->update(['id' => $actual->id]);
-        Log::info('BAJAR - siguiente toma lugar de actual');
+        Log::debug('BAJAR - siguiente toma lugar de actual');
 
         DB::table($tabla)->where('id', $tempId)->update(['id' => $siguiente->id]);
-        Log::info('BAJAR - tempId toma lugar de siguiente');
+        Log::debug('BAJAR - tempId toma lugar de siguiente');
 
         DB::commit();
 
-        Log::info('BAJAR - commit OK');
+        Log::debug('BAJAR - commit OK');
 
         return response()->json(['ok' => true]);
 

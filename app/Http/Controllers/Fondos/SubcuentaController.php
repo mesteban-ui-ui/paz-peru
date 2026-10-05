@@ -18,6 +18,19 @@ class SubcuentaController extends Controller
      * LISTA DE FONDOS
      * 👉 ORDENADOS por la cuenta principal (NO por fecha)
      */
+    /**
+     * Fondos de UNA cuenta específica (antes vivía como closure en routes/web.php).
+     */
+    public function porCuenta($id)
+    {
+        $cuenta = CuentaGeneral::findOrFail($id);
+        $fondos = Subcuenta::where("cuenta_id", $id)->with("movimientos")->get();
+
+        return Inertia::render('Fondos/Index', [
+            "cuenta" => $cuenta,
+            "fondos" => $fondos,
+        ]);
+    }
     public function index()
     {
         $fondos = Subcuenta::with('cuenta')

@@ -200,9 +200,7 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
     Route::post('/exchange-rate', [ExchangeRateController::class, 'upsert']);
 
     // POST para guardar (ruta canonical)
-    Route::post('/proyectos/{proyecto}/am', [AmMovimientoController::class, 'store'])
-        ->name('proyectos.am.store');
-
+    
     Route::get('proyectos/{proyecto}/am/{id}/edit', [AmMovimientoController::class, 'edit'])
         ->name('proyectos.am.edit');
 

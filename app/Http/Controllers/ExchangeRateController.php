@@ -2,7 +2,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use App\Models\exchange_rates;
+use App\Models\ExchangeRate;
 use App\Models\Proyecto;
 use Illuminate\Support\Facades\Validator;
 
@@ -16,8 +16,8 @@ class ExchangeRateController extends Controller
         $from = $request->query('from_currency', 'PEN');
         $to = $request->query('to_currency', 'EUR');
 
-        $rateRow = exchange_rates::currentForProject($proyecto->id, $year, $month, $from, $to)
-            ?? exchange_rates::fallbackGlobal($year, $month, $from, $to);
+        $rateRow = ExchangeRate::currentForProject($proyecto->id, $year, $month, $from, $to)
+            ?? ExchangeRate::fallbackGlobal($year, $month, $from, $to);
 
         return response()->json([
             'ok' => true,
@@ -42,7 +42,7 @@ class ExchangeRateController extends Controller
             'notes' => 'nullable|string'
         ]);
 
-        $row = exchange_rates::updateOrCreate(
+        $row = ExchangeRate::updateOrCreate(
             [
                 'proyecto_id' => $data['proyecto_id'] ?? ($proyecto ? $proyecto->id : null),
                 'year' => $data['year'],

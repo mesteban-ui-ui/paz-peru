@@ -103,7 +103,7 @@ class ProyectoEasyController extends Controller
         }
 
         // Log final: qué vamos a enviar al view
-        Log::info('easy.create prefill (to view):', ['proyecto_id' => $proyecto->id, 'prefill' => $outPrefill]);
+        Log::debug('easy.create prefill (to view):', ['proyecto_id' => $proyecto->id, 'prefill' => $outPrefill]);
 
         return inertia('proyectos/easycreate', [
             'proyecto' => $proyecto,

@@ -384,7 +384,7 @@ class SalidaController extends Controller
                 $updateData['producto'] = $request->input('producto') ?: $newProductoCode;
             }
 
-            Log::info("update: actualizando salida id={$id} tabla={$tablaSalidas}", ['updateData' => $this->toLogSafe($updateData)]);
+            Log::debug("update: actualizando salida id={$id} tabla={$tablaSalidas}", ['updateData' => $this->toLogSafe($updateData)]);
 
             DB::table($tablaSalidas)->where('id', $id)->update($updateData);
 
@@ -403,7 +403,7 @@ class SalidaController extends Controller
                     $nuevoStock = max(0, $stockRestaurado - $newCantidad);
                     $nuevasSalidas = max(0, ($inv->salidas ?? 0) - $oldCantidad + $newCantidad);
 
-                    Log::info("update: ajuste mismo producto codigo={$newProductoCode}", ['stockRestaurado' => $stockRestaurado, 'nuevoStock' => $nuevoStock, 'nuevasSalidas' => $nuevasSalidas]);
+                    Log::debug("update: ajuste mismo producto codigo={$newProductoCode}", ['stockRestaurado' => $stockRestaurado, 'nuevoStock' => $nuevoStock, 'nuevasSalidas' => $nuevasSalidas]);
 
                     DB::table($tablaInventario)->where('id', $inv->id)->update([
                         'stock' => $nuevoStock,
@@ -419,7 +419,7 @@ class SalidaController extends Controller
                                 'salidas' => max(0, ($invOld->salidas ?? 0) - $oldCantidad),
                                 'updated_at' => now()
                             ]);
-                            Log::info("update: restaurado stock producto antiguo codigo={$oldProductoCode}", ['restored' => $oldCantidad]);
+                            Log::debug("update: restaurado stock producto antiguo codigo={$oldProductoCode}", ['restored' => $oldCantidad]);
                         } else {
                             Log::warning("update: no se encontró inventario para producto antiguo codigo={$oldProductoCode}");
                         }
@@ -435,13 +435,13 @@ class SalidaController extends Controller
                             'salidas' => ($invNew->salidas ?? 0) + $newCantidad,
                             'updated_at' => now()
                         ]);
-                        Log::info("update: descontado stock producto nuevo codigo={$newProductoCode}", ['cantidad' => $newCantidad]);
+                        Log::debug("update: descontado stock producto nuevo codigo={$newProductoCode}", ['cantidad' => $newCantidad]);
                     }
                 }
             }
 
             $newData = DB::table($tablaSalidas)->where('id', $id)->first();
-            Log::info("update: newData obtenido", ['newData' => $this->toLogSafe($newData)]);
+            Log::debug("update: newData obtenido", ['newData' => $this->toLogSafe($newData)]);
 
             try {
                 ActivityLog::create([
@@ -568,7 +568,7 @@ class SalidaController extends Controller
                         'salidas' => max(0, ($producto->salidas ?? 0) - $cantidad),
                         'updated_at' => now()
                     ]);
-                    Log::info("destroy: restaurado inventario codigo={$codigo}", ['cantidad' => $cantidad]);
+                    Log::debug("destroy: restaurado inventario codigo={$codigo}", ['cantidad' => $cantidad]);
                 } else {
                     $label = $salida->producto_label ?? null;
                     if ($label) {
@@ -579,7 +579,7 @@ class SalidaController extends Controller
                                 'salidas' => max(0, ($producto2->salidas ?? 0) - $cantidad),
                                 'updated_at' => now()
                             ]);
-                            Log::info("destroy: restaurado inventario por label", ['label' => $label, 'cantidad' => $cantidad]);
+                            Log::debug("destroy: restaurado inventario por label", ['label' => $label, 'cantidad' => $cantidad]);
                         } else {
                             Log::warning("destroy: producto no encontrado en inventario para codigo={$codigo} label={$label}");
                         }
@@ -588,7 +588,7 @@ class SalidaController extends Controller
                     }
                 }
             } else {
-                Log::info("destroy: no se ajustará inventario (tabla faltante o codigo vacío).");
+                Log::debug("destroy: no se ajustará inventario (tabla faltante o codigo vacío).");
             }
 
             DB::table($tablaSalidas)->where('id', $id)->delete();
