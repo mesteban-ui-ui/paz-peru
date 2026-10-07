@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Proyecto;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class ProyectoController extends Controller
 {
@@ -31,14 +31,14 @@ class ProyectoController extends Controller
         $tableSuffix = strtolower(str_replace(' ', '_', $request->nombre));
 
         // Inventario
-        $tableInventario = 'inventario_proyecto_' . $tableSuffix;
-        if (!Schema::hasTable($tableInventario)) {
+        $tableInventario = 'inventario_proyecto_'.$tableSuffix;
+        if (! Schema::hasTable($tableInventario)) {
             Schema::create($tableInventario, function (Blueprint $table) {
                 $table->id();
                 $table->string('codigo')->unique();
                 $table->date('fecha');
                 $table->string('descripcion');
-                $table->string("categoria");
+                $table->string('categoria');
                 $table->string('unidad_medida');
                 $table->integer('entradas')->default(0);
                 $table->integer('salidas')->default(0);
@@ -51,8 +51,8 @@ class ProyectoController extends Controller
         }
 
         // Salidas
-        $tableSalidas = 'salidas_proyecto_' . $tableSuffix;
-        if (!Schema::hasTable($tableSalidas)) {
+        $tableSalidas = 'salidas_proyecto_'.$tableSuffix;
+        if (! Schema::hasTable($tableSalidas)) {
             Schema::create($tableSalidas, function (Blueprint $table) {
                 $table->id();
                 $table->string('n_acta')->index();
@@ -73,10 +73,11 @@ class ProyectoController extends Controller
             });
         }
 
-        $tableCaja = 'am_caja_proyecto_' . $tableSuffix;
-        if (!Schema::hasTable($tableCaja)) {
+        $tableCaja = 'am_caja_proyecto_'.$tableSuffix;
+        if (! Schema::hasTable($tableCaja)) {
             Schema::create($tableCaja, function (Blueprint $table) {
                 $table->id();
+                $table->integer('orden')->default(0);
                 $table->string('n_acta')->nullable()->index();
                 $table->date('fecha');
                 $table->string('descripcion', 64);
@@ -90,10 +91,11 @@ class ProyectoController extends Controller
         }
 
         // 2. AM-banco
-        $tableBanco = 'am_banco_proyecto_' . $tableSuffix;
-        if (!Schema::hasTable($tableBanco)) {
+        $tableBanco = 'am_banco_proyecto_'.$tableSuffix;
+        if (! Schema::hasTable($tableBanco)) {
             Schema::create($tableBanco, function (Blueprint $table) {
                 $table->id();
+                $table->integer('orden')->default(0);
                 $table->string('n_acta')->nullable()->index();
                 $table->date('fecha');
                 $table->string('descripcion');
@@ -107,8 +109,8 @@ class ProyectoController extends Controller
         }
 
         // 3. Easy
-        $tableEasy = 'easy_proyecto_' . $tableSuffix;
-        if (!Schema::hasTable($tableEasy)) {
+        $tableEasy = 'easy_proyecto_'.$tableSuffix;
+        if (! Schema::hasTable($tableEasy)) {
             Schema::create($tableEasy, function (Blueprint $table) {
                 $table->id();
                 $table->string('Cuenta_general')->nullable();
@@ -136,7 +138,7 @@ class ProyectoController extends Controller
         $proyectos = Proyecto::all();
 
         return inertia('Proyecto', [
-            'proyectos' => $proyectos
+            'proyectos' => $proyectos,
         ]);
     }
 }
