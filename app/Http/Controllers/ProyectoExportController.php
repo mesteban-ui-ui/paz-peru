@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Proyecto;
+use App\Services\Proyectos\ProyectoTablasService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Illuminate\Support\Carbon;
@@ -14,9 +15,13 @@ class ProyectoExportController extends Controller
 {
     public function exportarProyecto($proyecto)
     {
+        $modelo = Proyecto::findByIdOrName($proyecto);
+        ProyectoTablasService::ensure($modelo);
+
         // ================== 1. Nombres de tablas dinámicas ==================
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto)->lower()->replace(' ', '_');
-        $tablaSalidas    = 'salidas_proyecto_' . Str::of($proyecto)->lower()->replace(' ', '_');
+        $suffix = $modelo->tablaSuffix();
+        $tablaInventario = 'inventario_proyecto_' . $suffix;
+        $tablaSalidas    = 'salidas_proyecto_' . $suffix;
 
         // ================== 2. Consultas y limpieza de datos ==================
         // 🔹 Inventario (forzamos 0 en campos numéricos vacíos o nulos)
@@ -73,7 +78,7 @@ class ProyectoExportController extends Controller
         // ================== 5. Títulos principales ==================
         // 🔹 Fila 1 (Título del proyecto)
         $sheet->mergeCells('A1:Q1');
-        $sheet->setCellValue('A1', strtoupper("Proyecto: $proyecto"));
+        $sheet->setCellValue('A1', strtoupper("Proyecto: {$modelo->nombre}"));
         $sheet->getStyle('A1')->getFont()->setSize(16)->setBold(true);
         $sheet->getStyle('A1')->getAlignment()
             ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
@@ -173,7 +178,7 @@ class ProyectoExportController extends Controller
 
         // ================== 9. Guardar archivo ==================
         $fechaHora = Carbon::now()->format('Y-m-d_H-i-s');
-        $nombreArchivo = "proyecto_{$proyecto}_{$fechaHora}.xlsx";
+        $nombreArchivo = "proyecto_{$modelo->nombre}_{$fechaHora}.xlsx";
 
         $carpeta = public_path('excel_consulta');
         if (!is_dir($carpeta)) {

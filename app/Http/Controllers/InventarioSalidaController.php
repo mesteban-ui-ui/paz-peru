@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Proyecto;
+use App\Services\Proyectos\ProyectoTablasService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class InventarioSalidaController extends Controller
 {
@@ -12,11 +12,15 @@ class InventarioSalidaController extends Controller
     {
         $proyecto = Proyecto::findOrFail($id);
 
-        $tablaInventario = 'inventario_proyecto_'.Str::of($proyecto->nombre)->lower()->replace(' ', '_');
-        $tablaSalidas = 'salidas_proyecto_'.Str::of($proyecto->nombre)->lower()->replace(' ', '_');
-        $tablaAmcaja = 'am_caja_proyecto_'.Str::of($proyecto->nombre)->lower()->replace(' ', '_');
-        $tablaAmbanco = 'am_banco_proyecto_'.Str::of($proyecto->nombre)->lower()->replace(' ', '_');
-        $tablaEasy = 'easy_proyecto_'.Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        ProyectoTablasService::ensure($proyecto);
+
+        $suffix = $proyecto->tablaSuffix();
+
+        $tablaInventario = 'inventario_proyecto_'.$suffix;
+        $tablaSalidas = 'salidas_proyecto_'.$suffix;
+        $tablaAmcaja = 'am_caja_proyecto_'.$suffix;
+        $tablaAmbanco = 'am_banco_proyecto_'.$suffix;
+        $tablaEasy = 'easy_proyecto_'.$suffix;
 
         $inventarios = DB::table($tablaInventario)->orderBy('fecha', 'asc')->get();
         $salidas = DB::table($tablaSalidas)->orderBy('fecha', 'asc')->get();

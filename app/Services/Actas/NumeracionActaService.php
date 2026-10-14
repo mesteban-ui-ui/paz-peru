@@ -3,9 +3,9 @@
 namespace App\Services\Actas;
 
 use App\Models\Acta;
+use App\Services\Proyectos\ProyectoTablasService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 /**
  * Único lugar que decide el número de una acta nueva: "AE - N - AAAA".
@@ -25,7 +25,7 @@ class NumeracionActaService
         if ($bloquear) {
             $consulta->lockForUpdate();
         }
-        $proyecto = $consulta->first(['id', 'nombre']);
+        $proyecto = $consulta->first(['id', 'nombre', 'table_suffix']);
 
         if (! $proyecto) {
             abort(404, 'Proyecto no encontrado.');
@@ -35,7 +35,8 @@ class NumeracionActaService
             ->where('anio', $anio)
             ->max('numero');
 
-        $ultimoAntiguo = $this->ultimoNumeroAntiguo($proyecto->nombre, $anio);
+        $suffix = $proyecto->table_suffix ?: ProyectoTablasService::suffix($proyecto->nombre);
+        $ultimoAntiguo = $this->ultimoNumeroAntiguo($suffix, $anio);
 
         $numero = max($ultimoNuevo, $ultimoAntiguo) + 1;
 
@@ -47,9 +48,9 @@ class NumeracionActaService
     }
 
     /** Lee el mayor número usado en la tabla antigua del proyecto (si existe). */
-    private function ultimoNumeroAntiguo(string $nombreProyecto, int $anio): int
+    private function ultimoNumeroAntiguo(string $suffix, int $anio): int
     {
-        $tabla = 'salidas_proyecto_' . Str::of($nombreProyecto)->lower()->replace(' ', '_');
+        $tabla = 'salidas_proyecto_' . $suffix;
 
         if (! Schema::hasTable($tabla) || ! Schema::hasColumn($tabla, 'n_acta')) {
             return 0;

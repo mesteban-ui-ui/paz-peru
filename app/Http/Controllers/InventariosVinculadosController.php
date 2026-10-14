@@ -6,7 +6,6 @@ use App\Models\Proyecto;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 
@@ -40,10 +39,9 @@ class InventariosVinculadosController extends Controller
         $amRowId = $request->query('am_row_id');
 
         // Reconstruir tablas válidas para este proyecto (seguridad)
-        $base = Str::slug($proyecto->nombre, '_');
-        $base = preg_replace('/[^a-z0-9_]/', '', strtolower($base));
-        $expectedCaja  = 'am_caja_proyecto_' . $base;
-        $expectedBanco = 'am_banco_proyecto_' . $base;
+        $suffix = $proyecto->tablaSuffix();
+        $expectedCaja  = 'am_caja_proyecto_' . $suffix;
+        $expectedBanco = 'am_banco_proyecto_' . $suffix;
 
         $prefill = [
             'inventario_id' => null,
@@ -124,10 +122,9 @@ class InventariosVinculadosController extends Controller
         $amRowId = $data['am_row_id'] ?? null;
 
         // Reconstruir tablas válidas para seguridad
-        $base = Str::slug($proyecto->nombre, '_');
-        $base = preg_replace('/[^a-z0-9_]/', '', strtolower($base));
-        $expectedCaja  = 'am_caja_proyecto_' . $base;
-        $expectedBanco = 'am_banco_proyecto_' . $base;
+        $suffix = $proyecto->tablaSuffix();
+        $expectedCaja  = 'am_caja_proyecto_' . $suffix;
+        $expectedBanco = 'am_banco_proyecto_' . $suffix;
         $allowedTables = [$expectedCaja, $expectedBanco];
 
         if ($amTable && ! in_array($amTable, $allowedTables, true)) {

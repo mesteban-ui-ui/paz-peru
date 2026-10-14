@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Schema;
 use Carbon\Carbon;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -14,9 +13,8 @@ class SalidaPdfController extends Controller
 {
     public function exportPdf(Request $request, Proyecto $proyecto, $codigo)
     {
-        // nombre dinámico de la tabla (usa slug para evitar caracteres raros)
-        $tablaSalidas = 'salidas_proyecto_' . Str::slug($proyecto->nombre, '_');
-        $tablaSalidas = Str::of($tablaSalidas)->lower()->__toString();
+        // nombre dinámico de la tabla
+        $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
 
         if (! Schema::hasTable($tablaSalidas)) {
             abort(404, "Tabla $tablaSalidas no encontrada");

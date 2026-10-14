@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\InventarioVinculado;
+use App\Services\Proyectos\ProyectoTablasService;
 
 class VinculacionController extends Controller
 {
@@ -12,7 +13,7 @@ class VinculacionController extends Controller
     {
         if (! $tabla || ! $rowId) return null;
         // seguridad: permitir sólo tablas que empiecen con inventario_proyecto_ para evitar consultas arbitrarias
-        if (! preg_match('/^inventario_proyecto_[a-z0-9_]+$/', $tabla)) return null;
+        if (! ProyectoTablasService::isValidProjectTable($tabla, 'inventario_proyecto_')) return null;
 
         try {
             $row = DB::table($tabla)->where('id', $rowId)->first();

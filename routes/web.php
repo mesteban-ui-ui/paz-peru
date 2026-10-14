@@ -253,7 +253,7 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
     Route::get('/proyectos/{proyecto}/vinculaciones/one', [VinculacionController::class, 'one'])
         ->name('proyectos.vinculaciones.one');
 
-    Route::middleware(['auth'])->group(function () {
+    Route::middleware(['auth', 'admin'])->group(function () {
         // Vista de gestión (Inertia) - global
         Route::get('/inventario/meta/manage', [InventarioMetaController::class, 'manage'])
             ->name('inventario.meta.manage');
@@ -268,7 +268,8 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
     Route::get('/salidas/ultimo-codigo', [SalidaController::class, 'ultimoCodigo']);
 
     // API (recomendado)
-    Route::post('/inventario/meta/insert-initial', [InventarioMetaController::class, 'insertInitialData']);
+    Route::post('/inventario/meta/insert-initial', [InventarioMetaController::class, 'insertInitialData'])
+        ->middleware('admin');
 
     Route::get(
         '/proyectos/{proyecto}/exportar-contabilidad-multiples',
@@ -279,7 +280,7 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
     Route::post('/proyectos/{proyecto}/am/guardar', [AmMovimientoController::class, 'store']);
     // Rutas globales
     Route::get('inventarios/pdf', [InventarioController::class, 'generarPDF'])->name('inventarios.pdf');
-    Route::get('/reportes', [ActivityLogController::class, 'index'])->name('reportes.index');
+    Route::get('/reportes', [ActivityLogController::class, 'index'])->middleware('admin')->name('reportes.index');
     Route::get('/personas', [PersonaController::class, 'index'])->name('personas.index');
     Route::get('/categorias', [CategoriaController::class, 'index'])->name('categorias.index');
     Route::get('/unidades-medida', [UnidadMedidaController::class, 'index'])->name('unidades_medida.index');
@@ -330,13 +331,15 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
     Route::get('/cuentas/{cuentaId}/pendientes-activos', [MovimientoController::class, 'pendientesActivos'])->name('cuentas.pendientes_activos');
     Route::post('/pendientes/{pendienteId}/saldar', [MovimientoController::class, 'saldarPendiente'])->name('pendientes.saldar');
 
-    // Orden
-    Route::get('/orden', [OrdenController::class, 'index'])->name('orden.index');
-    Route::post('/orden/{tabla}/mover-posicion/{id}', [OrdenController::class, 'moverAPosicion'])->name('orden.mover_posicion');
-    Route::get('/orden/{tabla}', [OrdenController::class, 'cargar'])->name('orden.cargar');
-    Route::post('/orden/{tabla}/subir/{id}', [OrdenController::class, 'subir'])->name('orden.subir');
-    Route::post('/orden/{tabla}/bajar/{id}', [OrdenController::class, 'bajar'])->name('orden.bajar');
-    Route::post('/orden/{tabla}/agregar', [OrdenController::class, 'agregar'])->name('orden.agregar');
+    // Orden (solo admin)
+    Route::middleware('admin')->group(function () {
+        Route::get('/orden', [OrdenController::class, 'index'])->name('orden.index');
+        Route::post('/orden/{tabla}/mover-posicion/{id}', [OrdenController::class, 'moverAPosicion'])->name('orden.mover_posicion');
+        Route::get('/orden/{tabla}', [OrdenController::class, 'cargar'])->name('orden.cargar');
+        Route::post('/orden/{tabla}/subir/{id}', [OrdenController::class, 'subir'])->name('orden.subir');
+        Route::post('/orden/{tabla}/bajar/{id}', [OrdenController::class, 'bajar'])->name('orden.bajar');
+        Route::post('/orden/{tabla}/agregar', [OrdenController::class, 'agregar'])->name('orden.agregar');
+    });
 
     Route::post('/movimientos/{id}/dividir', [MovimientoController::class, 'dividirMovimiento'])->name('movimientos.dividir');
 });

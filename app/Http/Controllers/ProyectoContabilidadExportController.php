@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Proyecto;
+use App\Services\Proyectos\ProyectoTablasService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
@@ -23,10 +24,7 @@ class ProyectoContabilidadExportController extends Controller
             return abort(400, 'Parámetros mes/año inválidos.');
         }
 
-        $proyectoRow = DB::table('proyectos')->where('id', $proyecto)->first();
-        if (! $proyectoRow) {
-            return abort(404, "Proyecto no encontrado: {$proyecto}");
-        }
+        $proyectoRow = Proyecto::findByIdOrName($proyecto);
 
         // ========== NUEVOS PARAMS (C2..C5 y logos) ==========
         $c2_text = $request->query('c2', 'Islas de Paz Perú');
@@ -40,11 +38,8 @@ class ProyectoContabilidadExportController extends Controller
         $logo2_path = $request->query('logo2_path', public_path('images/logo_secundario.png'));
         // ====================================================
 
-        $tableSuffix = (string) Str::of($proyectoRow->nombre)
-            ->ascii()
-            ->lower()
-            ->replaceMatches('/[^a-z0-9]+/', '_')
-            ->trim('_');
+        $tableSuffix = $proyectoRow->table_suffix
+            ?: ProyectoTablasService::suffix($proyectoRow->nombre);
 
         $tables = [
             'caja' => 'am_caja_proyecto_'.$tableSuffix,

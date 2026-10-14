@@ -109,7 +109,7 @@ const irAOrden = () => {
             <!-- Acciones -->
             <div class="flex items-center gap-2">
 
-                <a href="/orden" 
+                <a v-if="user && user.role === 'admin'" href="/orden" 
                 class="inline-flex items-center px-3 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition duration-200">
                     <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 

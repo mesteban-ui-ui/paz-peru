@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Illuminate\Support\Str;
+use App\Services\Proyectos\ProyectoTablasService;
 
 class InventarioMetaController extends Controller
 {
@@ -134,15 +135,18 @@ class InventarioMetaController extends Controller
         // Proyectos
         if ($table === 'proyectos') {
             $request->validate([
-                'nombre' => ['required', 'string', 'max:255'],
+                'nombre' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN _]+$/u'],
                 'estado' => ['nullable', 'string', 'max:50'],
                 'descripcion' => ['nullable', 'string'],
                 'fecha_inicio' => ['nullable', 'date'],
                 'fecha_fin' => ['nullable', 'date'],
             ]);
 
+            $suffix = ProyectoTablasService::uniqueSuffix($request->input('nombre'));
+
             $id = DB::table('proyectos')->insertGetId([
                 'nombre' => $request->input('nombre'),
+                'table_suffix' => $suffix,
                 'estado' => $request->input('estado') ?? null,
                 'descripcion' => $request->input('descripcion') ?? null,
                 'fecha_inicio' => $request->input('fecha_inicio') ?? null,
@@ -150,6 +154,8 @@ class InventarioMetaController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+
+            ProyectoTablasService::ensureSuffix($suffix);
 
             $row = DB::table('proyectos')->where('id', $id)->first();
 
@@ -207,7 +213,7 @@ class InventarioMetaController extends Controller
     if ($table === 'proyectos') {
         // Validación: nombre ya NO es required (acceptamos que no venga al editar)
         $request->validate([
-            'nombre' => ['sometimes', 'required', 'string', 'max:255'],
+            'nombre' => ['sometimes', 'required', 'string', 'max:255', 'regex:/^[\pL\pN _]+$/u'],
             'estado' => ['nullable', 'string', 'max:50'],
             'descripcion' => ['nullable', 'string'],
             'fecha_inicio' => ['nullable', 'date'],
@@ -430,8 +436,11 @@ class InventarioMetaController extends Controller
                     continue;
                 }
 
+                $suffix = ProyectoTablasService::uniqueSuffix($nombreTrim);
+
                 $id = DB::table('proyectos')->insertGetId([
                     'nombre' => $nombreTrim,
+                    'table_suffix' => $suffix,
                     'estado' => $p['estado'] ?? null,
                     'descripcion' => $p['descripcion'] ?? null,
                     'fecha_inicio' => $p['fecha_inicio'] ?? null,
@@ -439,6 +448,7 @@ class InventarioMetaController extends Controller
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
+                ProyectoTablasService::ensureSuffix($suffix);
                 $row = DB::table('proyectos')->where('id', $id)->first();
                 $inserted['proyectos'][] = ['id' => $row->id, 'nombre' => $row->nombre, 'skipped' => false];
             }

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Proyecto;
+use App\Services\Proyectos\ProyectoTablasService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -9,27 +11,42 @@ use Inertia\Inertia;
 
 class OrdenController extends Controller
 {
-    // 📋 Vista principal (tú defines las tablas manualmente)
+    /**
+     * Solo permitimos identificadores de tabla seguros (sin comillas, espacios,
+     * puntos, paréntesis, etc.) para evitar inyección SQL en Schema::* / DB::table().
+     * La regla vive en ProyectoTablasService para que sea única en todo el sistema.
+     */
+    protected function tablaValida($tabla): bool
+    {
+        return ProyectoTablasService::isValidIdentifier($tabla);
+    }
+
+    // 📋 Vista principal: la lista se deriva de los proyectos reales
     public function index()
     {
+        $tablas = [];
+
+        foreach (Proyecto::orderBy('nombre')->get() as $proyecto) {
+            $suffix = $proyecto->tablaSuffix();
+
+            foreach (['am_caja_proyecto_', 'am_banco_proyecto_'] as $prefijo) {
+                $tabla = $prefijo.$suffix;
+
+                if (Schema::hasTable($tabla)) {
+                    $tablas[] = $tabla;
+                }
+            }
+        }
+
         return Inertia::render('Orden/Index', [
-            'tablas' => [
-                'am_caja_proyecto_ally_mikushun_2',
-                'am_banco_proyecto_ally_mikushun_2',
-                'am_caja_proyecto_conserva_aves',
-                'am_banco_proyecto_conserva_aves',
-                'am_caja_proyecto_feed_good',
-                'am_banco_proyecto_feed_good',
-                'am_caja_proyecto_fondo_flamenco',
-                'am_banco_proyecto_fondo_flamenco',
-            ],
+            'tablas' => $tablas,
         ]);
     }
 
     // 📊 Cargar datos de tabla
     public function cargar($tabla)
     {
-        if (! Schema::hasTable($tabla)) {
+        if (! $this->tablaValida($tabla) || ! Schema::hasTable($tabla)) {
             return response()->json(['error' => 'Tabla inválida'], 422);
         }
 
@@ -52,7 +69,7 @@ class OrdenController extends Controller
 
     private function mover($tabla, $id, $direccion)
     {
-        if (! Schema::hasTable($tabla)) {
+        if (! $this->tablaValida($tabla) || ! Schema::hasTable($tabla)) {
             return response()->json(['error' => 'Tabla inválida'], 422);
         }
 
@@ -111,7 +128,7 @@ class OrdenController extends Controller
     {
         $nuevaPosicion = (int) $request->nueva_posicion;
 
-        if (! Schema::hasTable($tabla)) {
+        if (! $this->tablaValida($tabla) || ! Schema::hasTable($tabla)) {
             return response()->json(['error' => 'Tabla inválida'], 422);
         }
 
@@ -161,7 +178,7 @@ class OrdenController extends Controller
     // 🆕 Agregar registro en posición específica por mes/año
     public function agregar($tabla, Request $request)
     {
-        if (! Schema::hasTable($tabla)) {
+        if (! $this->tablaValida($tabla) || ! Schema::hasTable($tabla)) {
             return response()->json(['error' => 'Tabla inválida'], 422);
         }
 

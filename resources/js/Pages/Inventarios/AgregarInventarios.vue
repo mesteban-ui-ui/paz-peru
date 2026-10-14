@@ -152,12 +152,12 @@ onMounted(async () => {
                 form.am_from_desc = am_desc;
             }
 
-            Swal.fire({
-                title: 'Procede vincular con Acta',
-                html: `Se detectó una acta: <b>${am_table}</b> (id: <b>${am_row_id || ''}</b>). Al guardar, se creará la vinculación.`,
-                icon: 'info',
-                confirmButtonText: 'Entendido'
-            });
+        Swal.fire({
+            title: 'Procede vincular con Acta',
+            html: `Se detectó una acta: <b>${am_table.replace(/[<>&"']/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]))}</b> (id: <b>${(am_row_id||'').replace(/[<>&"']/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]))}</b>). Al guardar, se creará la vinculación.`,
+            icon: 'info',
+            confirmButtonText: 'Entendido'
+        });
         }
 
         if (am_num_raw) {

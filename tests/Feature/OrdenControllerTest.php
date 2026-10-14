@@ -46,7 +46,7 @@ afterEach(function () {
 it('sube un registro sin cambiar los ids y recalcula los saldos', function () {
     $tabla = TABLA_ORDEN_TEST;
 
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['role' => 'admin']));
 
     $filasAntes = DB::table($tabla)->orderBy('orden')->get();
     $idsAntes = DB::table($tabla)->orderBy('id')->pluck('id')->all();

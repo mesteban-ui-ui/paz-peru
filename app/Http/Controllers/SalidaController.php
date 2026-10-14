@@ -6,7 +6,6 @@ use App\Models\Proyecto;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Rap2hpoutre\FastExcel\FastExcel;
 use Illuminate\Support\Carbon;
@@ -23,7 +22,7 @@ class SalidaController extends Controller
 {
     public function index(Proyecto $proyecto)
     {
-        $tablaSalidas = 'salidas_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
 
         if (!Schema::hasTable($tablaSalidas)) {
             abort(404, 'La tabla de salidas para este proyecto no existe.');
@@ -79,8 +78,8 @@ class SalidaController extends Controller
             return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
         }
 
-        $tablaSalidas = 'salidas_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
+        $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
 
         if (!Schema::hasTable($tablaSalidas)) {
             Log::error("store: tabla salidas no existe: {$tablaSalidas}");
@@ -216,7 +215,7 @@ class SalidaController extends Controller
     public function edit($proyectoId, $id)
     {
         $proyecto = Proyecto::findOrFail($proyectoId);
-        $tablaSalidas = 'salidas_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
 
         $salida = DB::table($tablaSalidas)->where('id', $id)->first();
 
@@ -233,8 +232,8 @@ class SalidaController extends Controller
     public function update(Request $request, $proyectoId, $id)
     {
         $proyecto = Proyecto::findOrFail($proyectoId);
-        $tablaSalidas = 'salidas_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
+        $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
 
         if (!Schema::hasTable($tablaSalidas)) {
             Log::error("update: tabla salidas no existe: {$tablaSalidas}");
@@ -498,7 +497,7 @@ class SalidaController extends Controller
         ]);
 
         $proyecto = Proyecto::findOrFail($proyectoId);
-        $tablaSalidas = 'salidas_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
 
         if (!Schema::hasTable($tablaSalidas)) {
             return response()->json(['error' => 'Tabla de salidas no existe'], 404);
@@ -541,8 +540,8 @@ class SalidaController extends Controller
     {
         $proyecto = Proyecto::findOrFail($proyectoId);
 
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
-        $tablaSalidas = 'salidas_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
+        $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
 
         if (!Schema::hasTable($tablaSalidas)) {
             Log::error("destroy: tabla salidas no existe: {$tablaSalidas}");
@@ -635,7 +634,7 @@ class SalidaController extends Controller
 
     public function buscarProducto(Proyecto $proyecto, $codigo)
     {
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
 
         $producto = DB::table($tablaInventario)
             ->where('codigo', $codigo)
@@ -653,8 +652,8 @@ class SalidaController extends Controller
 
     public function exportarProyecto(Proyecto $proyecto)
     {
-        $nombreTablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
-        $nombreTablaSalidas    = 'salidas_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $nombreTablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
+        $nombreTablaSalidas    = 'salidas_proyecto_' . $proyecto->tablaSuffix();
 
         if (!Schema::hasTable($nombreTablaInventario)) {
             Log::error("exportarProyecto: tabla inventario no existe: {$nombreTablaInventario}");
@@ -732,7 +731,7 @@ class SalidaController extends Controller
 
     public function productosProyecto(Request $request, Proyecto $proyecto)
     {
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
 
         if (!Schema::hasTable($tablaInventario)) {
             return response()->json([], 200);
@@ -925,7 +924,7 @@ class SalidaController extends Controller
             'archivo_excel' => 'required|file|mimes:xlsx,csv,ods',
         ]);
 
-        $tablaSalidas = 'salidas_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
 
         if (!Schema::hasTable($tablaSalidas)) {
             Log::error("importarSalidas: tabla salidas no existe: {$tablaSalidas}");
@@ -987,7 +986,7 @@ class SalidaController extends Controller
 
     public function porProducto(Proyecto $proyecto, $codigo)
     {
-        $tablaSalidas = 'salidas_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
 
         if (!Schema::hasTable($tablaSalidas)) {
             return response()->json([]);
@@ -1054,7 +1053,7 @@ class SalidaController extends Controller
 
     public function ultimoActa(Proyecto $proyecto)
     {
-        $tablaSalidas = 'salidas_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
 
         if (!Schema::hasTable($tablaSalidas)) {
             return response()->json(['error' => 'La tabla de salidas no existe'], 404);

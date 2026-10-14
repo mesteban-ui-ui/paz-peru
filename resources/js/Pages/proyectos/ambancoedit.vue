@@ -47,7 +47,7 @@ function submit() {
   form.put(route('proyectos.ambanco.update', { proyecto: props.proyecto.id, id: props.acta.id }), {
     onSuccess: () => {
       if (inventarioLocal.value) {
-        const am_table = props.tabla || `am_banco_proyecto_${String(props.proyecto?.nombre || '').toLowerCase().replace(/\s+/g, '_')}`
+        const am_table = props.tabla || `am_banco_proyecto_${props.proyecto?.table_suffix || String(props.proyecto?.nombre || '').toLowerCase().replace(/\s+/g, '_')}`
         const numero = props.acta?.numero ?? props.acta?.n_acta ?? ''
         const url =
           `/proyectos/${props.proyecto.id}/inventarios/create` +

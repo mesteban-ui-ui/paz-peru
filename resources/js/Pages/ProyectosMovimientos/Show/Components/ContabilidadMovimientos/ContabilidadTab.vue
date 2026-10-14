@@ -23,17 +23,15 @@ const mesActivo = ref(new Date().getMonth() + 1);
 const anioActivo = ref(new Date().getFullYear());
 
 const tablaCaja = computed(() => {
-    const base = props.proyecto.nombre
-        .toLowerCase()
-        .replace(/\s+/g, '_');
+    const base = props.proyecto.table_suffix
+        || props.proyecto.nombre.toLowerCase().replace(/\s+/g, '_');
 
     return `am_caja_proyecto_${base}`;
 });
 
 const tablaBanco = computed(() => {
-    const base = props.proyecto.nombre
-        .toLowerCase()
-        .replace(/\s+/g, '_');
+    const base = props.proyecto.table_suffix
+        || props.proyecto.nombre.toLowerCase().replace(/\s+/g, '_');
 
     return `am_banco_proyecto_${base}`;
 });
@@ -141,9 +139,8 @@ const recalcularCaja = async () => {
 
     try {
 
-        const nombreTabla = props.proyecto.nombre
-            .toLowerCase()
-            .replace(/\s+/g, '_');
+        const nombreTabla = props.proyecto.table_suffix
+            || props.proyecto.nombre.toLowerCase().replace(/\s+/g, '_');
 
         await axios.post(`/proyectos/${props.proyecto.id}/recalcular`, {
             tabla: `am_caja_proyecto_${nombreTabla}`
@@ -184,9 +181,8 @@ const recalcularBanco = async () => {
 
     try {
 
-        const nombreTabla = props.proyecto.nombre
-            .toLowerCase()
-            .replace(/\s+/g, '_');
+        const nombreTabla = props.proyecto.table_suffix
+            || props.proyecto.nombre.toLowerCase().replace(/\s+/g, '_');
 
         await axios.post(`/proyectos/${props.proyecto.id}/recalcular`, {
             tabla: `am_banco_proyecto_${nombreTabla}`

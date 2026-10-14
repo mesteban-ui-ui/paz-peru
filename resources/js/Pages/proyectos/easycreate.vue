@@ -667,7 +667,6 @@ const numeroDescripcionLength = computed(() =>
                 ref="numeroInputRef"
                 v-model="form.numero_descripcion_pieza"
                 @blur="handleNumeroBlur"
-                @input="onNumeroInput"
                 maxlength="50"
                 type="text"
                 aria-label="Número o descripción de la pieza"

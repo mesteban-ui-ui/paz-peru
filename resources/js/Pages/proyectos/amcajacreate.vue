@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { router } from '@inertiajs/vue3'
 import axios from 'axios'
 import Swal from 'sweetalert2'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
@@ -61,6 +62,20 @@ function formatCurrency(v) {
   return n.toFixed(2)
 }
 
+const sugerenciasActividad = computed(() => {
+  const vistos = new Set()
+  const salida = []
+  const registros = [...caja.value, ...banco.value]
+  for (let i = registros.length - 1; i >= 0 && salida.length < 10; i--) {
+    const raw = registros[i] && registros[i].actividad
+    const valor = (raw == null ? '' : String(raw)).trim()
+    if (!valor || valor === '----------' || vistos.has(valor)) continue
+    vistos.add(valor)
+    salida.push(valor)
+  }
+  return salida
+})
+
 const previousSaldo = computed(() => {
   const t = currentType.value || 'c'
   const datos = t === 'c' ? caja.value : banco.value
@@ -79,7 +94,8 @@ const newSaldo = computed(() => {
 const newSaldoFormatted = computed(() => formatCurrency(newSaldo.value))
 
 function proyectoBase() {
-  return String(props.proyecto.nombre || '').toLowerCase().replace(/\s+/g, '_')
+  return props.proyecto.table_suffix
+    || String(props.proyecto.nombre || '').toLowerCase().replace(/\s+/g, '_')
 }
 
 function tablaCompletaPara(type) {
@@ -267,6 +283,9 @@ function handleKeydown(e) {
     }
     return
   }
+
+  // Dejar que el navegador maneje los inputs con <datalist> (flechas/Enter para elegir sugerencia)
+  if (active.tagName === 'INPUT' && active.hasAttribute && active.hasAttribute('list')) return
 
   const isNumberInput = active.tagName === 'INPUT' && active.type === 'number'
   if (isNumberInput && (key === 'ArrowUp' || key === 'ArrowDown') && !e.altKey) {
@@ -552,9 +571,11 @@ const submitButtonLabel = computed(() => {
 
             <div>
               <label class="block text-sm font-medium dark:text-white">Actividad</label>
-              <input ref="actividadRef" v-model="form.actividad" type="text" @focus="onActividadFocus"
-                @click="onActividadClick" @keydown="onActividadKeydown" @input="onActividadInput"
+              <input list="lista-actividad" v-model="form.actividad" type="text"
                 class="mt-1 w-full p-2 border rounded dark:text-white dark:bg-gray-700" placeholder="A.0.0.00" />
+              <datalist id="lista-actividad">
+                <option v-for="s in sugerenciasActividad" :key="s" :value="s"></option>
+              </datalist>
             </div>
 
             <div>

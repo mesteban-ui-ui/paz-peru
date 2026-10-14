@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Proyecto;
+use App\Services\Proyectos\ProyectoTablasService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -204,57 +205,11 @@ class ProyectoEasyController extends Controller
 
     protected function makeTableName(Proyecto $proyecto, ?string $nombre = null): string
     {
-        $base = $nombre ?? $proyecto->nombre ?? 'default';
-        $sufijo = strtolower(str_replace(' ', '_', (string) $base));
-        $sufijo = preg_replace('/[^a-z0-9_]/', '', $sufijo);
-        if ($sufijo === '') {
-            $sufijo = 'default';
-        }
+        $sufijo = $nombre !== null
+            ? ProyectoTablasService::suffix($nombre)
+            : $proyecto->tablaSuffix();
+
         return 'easy_proyecto_' . $sufijo;
-    }
-
-    protected function ensureTableExists(string $table)
-    {
-        if (Schema::hasTable($table)) {
-            // Si la tabla existe pero no tiene columna tipo_cambio, la agregamos
-            if (! Schema::hasColumn($table, 'tipo_cambio')) {
-                Schema::table($table, function (\Illuminate\Database\Schema\Blueprint $t) use ($table) {
-                    $t->decimal('tipo_cambio', 18, 6)->nullable()->after('bailleur_fondos');
-                });
-            }
-            return;
-        }
-
-        Schema::create($table, function (Blueprint $t) {
-            $t->bigIncrements('id');
-            $t->string('n_acta')->nullable();
-            $t->date('fecha')->nullable();
-            $t->string('presupuestario', 255)->nullable();
-            $t->string('actividad', 255)->nullable();
-            $t->text('descripcion')->nullable();
-            $t->decimal('ingresos', 15, 2)->default(0);
-            $t->decimal('egresos', 15, 2)->default(0);
-            $t->decimal('saldo', 15, 2)->default(0);
-            $t->string('cuenta_general')->nullable();
-            $t->decimal('gasto_moneda_local', 15, 2)->default(0);
-            $t->decimal('ingreso_moneda_local', 15, 2)->default(0);
-            $t->string('moneda_facturacion', 10)->nullable();
-            $t->decimal('debito_moneda_gestion', 15, 2)->default(0);
-            $t->decimal('credito_moneda_gestion', 15, 2)->default(0);
-            $t->string('moneda_gestion', 10)->nullable();
-            $t->string('numero_descripcion_pieza', 255)->nullable();
-            $t->string('codigo_presupuestario', 255)->nullable();
-            $t->string('naturaleza_presupuesto', 50)->nullable();
-            $t->string('contrato', 255)->nullable();
-            $t->string('bailleur_fondos', 50)->nullable();
-
-            // NUEVO: tipo_cambio guardado en cada registro
-            $t->decimal('tipo_cambio', 18, 6)->nullable();
-
-            $t->timestamps();
-        });
-
-        Log::info("Tabla EASY creada: {$table}");
     }
 
 
@@ -280,47 +235,9 @@ class ProyectoEasyController extends Controller
             'fecha' => 'nullable|date',
         ]);
 
-        // Nombre dinámico de la tabla
-        $tableSuffix = strtolower(str_replace(' ', '_', $proyecto->nombre));
-        $tableEasy = 'easy_proyecto_' . $tableSuffix;
-
-        // --- Asegurar que la tabla exista y que tenga la columna tipo_cambio ---
-        // Si la tabla no existe, la creamos con la estructura mínima (incluyendo tipo_cambio)
-        if (! Schema::hasTable($tableEasy)) {
-            Schema::create($tableEasy, function (Blueprint $t) {
-                $t->bigIncrements('id');
-                $t->string('n_acta')->nullable();
-                $t->date('fecha')->nullable();
-                $t->string('presupuestario', 255)->nullable();
-                $t->string('actividad', 255)->nullable();
-                $t->text('descripcion')->nullable();
-                $t->decimal('ingresos', 15, 2)->default(0);
-                $t->decimal('egresos', 15, 2)->default(0);
-                $t->decimal('saldo', 15, 2)->default(0);
-                $t->string('cuenta_general')->nullable();
-                $t->decimal('gasto_moneda_local', 15, 2)->default(0);
-                $t->decimal('ingreso_moneda_local', 15, 2)->default(0);
-                $t->string('moneda_facturacion', 10)->nullable();
-                $t->decimal('debito_moneda_gestion', 15, 2)->default(0);
-                $t->decimal('credito_moneda_gestion', 15, 2)->default(0);
-                $t->string('moneda_gestion', 10)->nullable();
-                $t->string('numero_descripcion_pieza', 255)->nullable();
-                $t->string('codigo_presupuestario', 255)->nullable();
-                $t->string('naturaleza_presupuesto', 50)->nullable();
-                $t->string('contrato', 255)->nullable();
-                $t->string('bailleur_fondos', 50)->nullable();
-                // columna tipo_cambio
-                $t->decimal('tipo_cambio', 18, 6)->nullable();
-                $t->timestamps();
-            });
-        } else {
-            // Si la tabla existe pero no tiene la columna tipo_cambio, la agregamos
-            if (! Schema::hasColumn($tableEasy, 'tipo_cambio')) {
-                Schema::table($tableEasy, function (Blueprint $t) use ($tableEasy) {
-                    $t->decimal('tipo_cambio', 18, 6)->nullable()->after('bailleur_fondos');
-                });
-            }
-        }
+        // Nombre dinámico de la tabla y esquema unificado
+        $tableEasy = 'easy_proyecto_' . $proyecto->tablaSuffix();
+        ProyectoTablasService::ensure($proyecto);
 
         // --- Insertar registro dentro de transacción ---
         DB::beginTransaction();

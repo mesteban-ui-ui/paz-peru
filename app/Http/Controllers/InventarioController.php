@@ -11,7 +11,6 @@ use App\Models\ActivityLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Rap2hpoutre\FastExcel\FastExcel;
 use Illuminate\Support\Carbon;
@@ -24,7 +23,7 @@ class InventarioController extends Controller
     {
         $proyecto = Proyecto::findOrFail($proyectoId);
 
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
 
         $inventarios = DB::table($tablaInventario)->orderBy('fecha', 'asc')->get();
 
@@ -67,7 +66,7 @@ class InventarioController extends Controller
         $proyecto = Proyecto::findOrFail($proyectoId);
 
         // name de la tabla inventario dinámica del proyecto (igual que tú)
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
 
         // Tomar am_table y am_row_id desde query (puede venir por GET o como hidden input)
         $amTable = $request->query('am_table', $request->input('am_table', null));
@@ -122,8 +121,7 @@ class InventarioController extends Controller
             }
 
             // --- Seguridad: verificar que am_table pertenece a este proyecto ---
-            $expectedBase = \Illuminate\Support\Str::slug($proyecto->nombre, '_');
-            $expectedBase = preg_replace('/[^a-z0-9_]/', '', strtolower($expectedBase));
+            $expectedBase = $proyecto->tablaSuffix();
             $expectedCaja  = 'am_caja_proyecto_' . $expectedBase;
             $expectedBanco = 'am_banco_proyecto_' . $expectedBase;
 
@@ -204,7 +202,7 @@ class InventarioController extends Controller
     public function verificarCodigo($proyectoId, $codigo)
     {
         $proyecto = Proyecto::findOrFail($proyectoId);
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
 
         $existe = DB::table($tablaInventario)->where('codigo', $codigo)->exists();
 
@@ -215,7 +213,7 @@ class InventarioController extends Controller
     {
 
         $proyecto = Proyecto::findOrFail($proyectoId);
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
 
         $inventario = DB::table($tablaInventario)->where('id', $id)->first();
 
@@ -246,7 +244,7 @@ class InventarioController extends Controller
         ]);
 
         $proyecto = Proyecto::findOrFail($proyectoId);
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
 
         // Datos antiguos
         $oldData = DB::table($tablaInventario)->where('id', $id)->first();
@@ -289,7 +287,7 @@ class InventarioController extends Controller
 
         try {
             $proyecto = Proyecto::findOrFail($proyectoId);
-            $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+            $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
 
             $inventario = DB::table($tablaInventario)->where('id', $id)->first();
 
@@ -324,7 +322,8 @@ class InventarioController extends Controller
     // Exportar inventario a Excel
     public function exportarInventario($proyecto)
     {
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto)->lower()->replace(' ', '_');
+        $modelo = Proyecto::findByIdOrName($proyecto);
+        $tablaInventario = 'inventario_proyecto_' . $modelo->tablaSuffix();
 
         $datos = DB::table($tablaInventario)->get();
 
@@ -334,7 +333,7 @@ class InventarioController extends Controller
         }
 
         $fechaHora = Carbon::now()->format('Y-m-d_H-i-s');
-        $nombreArchivo = "inventario_{$proyecto}_{$fechaHora}.xlsx";
+        $nombreArchivo = "inventario_{$modelo->nombre}_{$fechaHora}.xlsx";
         $rutaArchivo = $carpeta . '/' . $nombreArchivo;
 
         (new FastExcel($datos))->export($rutaArchivo);
@@ -356,7 +355,8 @@ class InventarioController extends Controller
             'archivo_excel' => 'required|file|mimes:xlsx,csv,ods',
         ]);
 
-        $tablaInventario = 'inventario_proyecto_' . Str::of($proyecto)->lower()->replace(' ', '_');
+        $modelo = Proyecto::findByIdOrName($proyecto);
+        $tablaInventario = 'inventario_proyecto_' . $modelo->tablaSuffix();
 
         (new FastExcel)->import($request->file('archivo_excel'), function ($line) use ($tablaInventario) {
             DB::table($tablaInventario)->insert([

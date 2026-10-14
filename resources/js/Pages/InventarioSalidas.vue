@@ -1208,10 +1208,11 @@ const vinculacionMap = ref(new Map())
 
 // Construir nombre de am_table igual que en backend
 const buildAmTable = (tipo = 'caja') => {
-    const base = String(props.proyecto?.nombre ?? '')
-        .toLowerCase()
-        .replace(/\s+/g, '_')
-        .replace(/[^a-z0-9_]/g, '')
+    const base = props.proyecto?.table_suffix
+        || String(props.proyecto?.nombre ?? '')
+            .toLowerCase()
+            .replace(/\s+/g, '_')
+            .replace(/[^a-z0-9_]/g, '')
     return tipo === 'caja' ? `am_caja_proyecto_${base}` : `am_banco_proyecto_${base}`
 }
 

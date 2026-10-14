@@ -3,15 +3,23 @@
 namespace App\Http\Controllers;
 
 use App\Models\Proyecto;
-use Illuminate\Database\Schema\Blueprint;
+use App\Services\Proyectos\ProyectoTablasService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 class AmMovimientoController extends Controller
 {
+    /**
+     * Solo se aceptan identificadores de tabla seguros (letras, dígitos y "_").
+     * Evita inyección SQL cuando la tabla llega desde la ruta o el request.
+     */
+    protected function tablaValida($tabla): bool
+    {
+        return ProyectoTablasService::isValidIdentifier($tabla);
+    }
+
     public function create(Proyecto $proyecto)
     {
         return inertia('proyectos/amcajacreate', [
@@ -55,16 +63,15 @@ class AmMovimientoController extends Controller
             $first = 'c';
         }
 
-        // Sanitizar nombre de proyecto -> sufijo de tabla (slug seguro)
-        $base = \Illuminate\Support\Str::slug($proyecto->nombre, '_');
-        $base = preg_replace('/[^a-z0-9_]/', '', strtolower($base));
+        // Sufijo inmutable de tablas dinámicas del proyecto
+        $suffix = $proyecto->tablaSuffix();
 
-        $tablaCaja = 'am_caja_proyecto_'.$base;
-        $tablaBanco = 'am_banco_proyecto_'.$base;
+        $tablaCaja = 'am_caja_proyecto_'.$suffix;
+        $tablaBanco = 'am_banco_proyecto_'.$suffix;
         $tablaDestino = $first === 'c' ? $tablaCaja : $tablaBanco;
 
-        // Asegurar existencia de tabla dinámica
-        $this->ensureTableExists($tablaDestino);
+        // Asegurar existencia de tablas dinámicas (esquema unificado)
+        ProyectoTablasService::ensure($proyecto);
 
         // Preparar valores
         $ingresos = isset($data['ingresos']) ? (float) $data['ingresos'] : 0.0;
@@ -225,30 +232,6 @@ class AmMovimientoController extends Controller
         }
     }
 
-    protected function ensureTableExists(string $tableName)
-    {
-        if (Schema::hasTable($tableName)) {
-            return;
-        }
-
-        Schema::create($tableName, function (Blueprint $table) {
-            $table->bigIncrements('id');
-            $table->integer('orden')->default(0);
-            $table->string('n_acta', 100)->nullable();
-            $table->date('fecha')->nullable();
-            $table->string('descripcion', 50)->nullable();
-            $table->string('presupuestario', 255)->nullable();
-            $table->string('actividad', 255)->nullable();
-            $table->decimal('ingresos', 16, 2)->nullable()->default(0);
-            $table->decimal('egresos', 16, 2)->nullable()->default(0);
-            $table->decimal('saldo', 16, 2)->nullable()->default(0);
-
-            $table->timestamps();
-
-            $table->index('n_acta');
-        });
-    }
-
     protected function recalcularSaldosDesdeTabla(string $tabla, int $ordenInicio)
     {
         if (! Schema::hasTable($tabla)) {
@@ -317,7 +300,7 @@ class AmMovimientoController extends Controller
             ], 422);
         }
 
-        $base = (string) Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $base = $proyecto->tablaSuffix();
         $tabla = $prefix === 'c'
             ? 'am_caja_proyecto_'.$base
             : 'am_banco_proyecto_'.$base;
@@ -374,7 +357,7 @@ class AmMovimientoController extends Controller
 
     public function datos(Proyecto $proyecto)
     {
-        $base = (string) Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $base = $proyecto->tablaSuffix();
         $tablaCaja = 'am_caja_proyecto_'.$base;
         $tablaBanco = 'am_banco_proyecto_'.$base;
 
@@ -398,7 +381,7 @@ class AmMovimientoController extends Controller
 
     public function edit(Proyecto $proyecto, $id)
     {
-        $base = (string) Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $base = $proyecto->tablaSuffix();
 
         // Buscar en ambas tablas (caja o banco) la fila por id
         $tablaCaja = 'am_caja_proyecto_'.$base;
@@ -441,7 +424,7 @@ class AmMovimientoController extends Controller
             'descripcion' => 'nullable|string|max:50',
         ]);
 
-        $base = (string) Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $base = $proyecto->tablaSuffix();
         $tablaCaja = 'am_caja_proyecto_'.$base;
         $tablaBanco = 'am_banco_proyecto_'.$base;
 
@@ -482,7 +465,7 @@ class AmMovimientoController extends Controller
 
     public function editCaja(Proyecto $proyecto, $id)
     {
-        $base = (string) Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $base = $proyecto->tablaSuffix();
         $tabla = 'am_caja_proyecto_'.$base;
 
         if (! Schema::hasTable($tabla)) {
@@ -504,7 +487,7 @@ class AmMovimientoController extends Controller
 
     public function updateCaja(Proyecto $proyecto, Request $request, $id)
     {
-        $base = (string) Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $base = $proyecto->tablaSuffix();
         $tabla = 'am_caja_proyecto_'.$base;
 
         if (! Schema::hasTable($tabla) || ! DB::table($tabla)->where('id', $id)->exists()) {
@@ -569,7 +552,7 @@ class AmMovimientoController extends Controller
 
     public function destroyCaja(Proyecto $proyecto, $id)
     {
-        $base = (string) Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $base = $proyecto->tablaSuffix();
         $tabla = 'am_caja_proyecto_'.$base;
 
         if (! Schema::hasTable($tabla)) {
@@ -598,7 +581,7 @@ class AmMovimientoController extends Controller
 
     public function editBanco(Proyecto $proyecto, $id)
     {
-        $base = (string) Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $base = $proyecto->tablaSuffix();
         $tabla = 'am_banco_proyecto_'.$base;
 
         if (! Schema::hasTable($tabla)) {
@@ -620,7 +603,7 @@ class AmMovimientoController extends Controller
 
     public function updateBanco(Proyecto $proyecto, Request $request, $id)
     {
-        $base = (string) Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $base = $proyecto->tablaSuffix();
         $tabla = 'am_banco_proyecto_'.$base;
 
         if (! Schema::hasTable($tabla) || ! DB::table($tabla)->where('id', $id)->exists()) {
@@ -671,7 +654,7 @@ class AmMovimientoController extends Controller
 
     public function destroyBanco(Proyecto $proyecto, $id)
     {
-        $base = (string) Str::of($proyecto->nombre)->lower()->replace(' ', '_');
+        $base = $proyecto->tablaSuffix();
         $tabla = 'am_banco_proyecto_'.$base;
 
         if (! Schema::hasTable($tabla)) {
@@ -703,7 +686,7 @@ class AmMovimientoController extends Controller
     public function recalcular(Proyecto $proyecto, Request $request)
     {
         $tabla = $request->input('tabla'); // am_caja_proyecto_xxx o am_banco_proyecto_xxx
-        if (! $tabla || ! Schema::hasTable($tabla)) {
+        if (! $this->tablaValida($tabla) || ! Schema::hasTable($tabla)) {
             return response()->json(['ok' => false, 'message' => 'Tabla inválida'], 422);
         }
 
@@ -730,7 +713,7 @@ class AmMovimientoController extends Controller
 
     private function moverConId($tabla, $id, $direccion)
     {
-        if (! Schema::hasTable($tabla)) {
+        if (! $this->tablaValida($tabla) || ! Schema::hasTable($tabla)) {
             return response()->json(['ok' => false, 'message' => 'Tabla inválida'], 422);
         }
 
