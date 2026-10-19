@@ -125,46 +125,23 @@ const parseActaProximo = (str) => {
 };
 
 const fetchUltimoActa = async () => {
-  // intenta llamar al endpoint por proyecto; si no existe, fallback a tu ruta antigua
+  // Backend actas: cuenta tanto las actas nuevas como las antiguas de salidas_proyecto_*.
   try {
-    const urlApi = `/proyectos/${props.proyecto.id}/ultimo-acta`;
-    const res = await axios.get(urlApi);
+    const res = await axios.get(`/proyectos/${props.proyecto.id}/actas/proximo`);
     const data = res.data || {};
-
-    // Prioriza "proximo" (si backend devuelve el siguiente ya calculado)
-    let parsed = parseActaProximo(data.proximo);
-    if (!parsed && data.siguiente) {
-      // Si tu backend devolvía 'siguiente' como número
-      parsed = { numero: Number(data.siguiente), anio: String(data.anio || form.codigo2) };
-    }
-    if (!parsed && data.ultimo_n_acta) {
-      // Si solo hay ultimo, sumamos 1
-      const last = parseActaProximo(data.ultimo_n_acta);
-      if (last) parsed = { numero: last.numero + 1, anio: last.anio };
-    }
+    const parsed = parseActaProximo(data.proximo);
 
     if (parsed && Number.isFinite(parsed.numero)) {
       // Guardamos como número (sin ceros). El computed `codigoGenerado` se encarga del padStart.
       form.codigo1 = String(parsed.numero);
       form.codigo2 = String(parsed.anio || new Date().getFullYear());
     } else {
-      // fallback
       form.codigo1 = form.codigo1 || '1';
       form.codigo2 = form.codigo2 || String(new Date().getFullYear());
     }
   } catch (err) {
-    // Fallback a la ruta antigua si tienes `/salidas/ultimo-codigo` (por compatibilidad)
-    try {
-      const alt = await axios.get('/salidas/ultimo-codigo');
-      const s = alt.data || {};
-      if (s.siguiente) {
-        form.codigo1 = String(s.siguiente);
-      } else {
-        form.codigo1 = form.codigo1 || '1';
-      }
-    } catch (e) {
-      form.codigo1 = form.codigo1 || '1';
-    }
+    form.codigo1 = form.codigo1 || '1';
+    form.codigo2 = form.codigo2 || String(new Date().getFullYear());
   }
 };
 /* ---------------- parseDateToISODate (más robusta) ---------------- */
