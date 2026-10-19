@@ -70,7 +70,7 @@ class SubcuentaController extends Controller
      */
     public function show($id)
     {
-        $subcuenta = Subcuenta::findOrFail($id);
+        $subcuenta = Subcuenta::with('cuenta')->findOrFail($id);
 
         // Movimientos SOLO de esta subcuenta
         // ❌ NO por fecha
