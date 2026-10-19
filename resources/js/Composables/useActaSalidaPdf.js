@@ -13,7 +13,7 @@ export function useActasSalidas() {
             .replaceAll("'", '&#039;');
     };
 
-    const actaPdf2_generateActaHTML = ({ nActa, nombre, lugar, distrito, fecha, items, proyectoNombre, logoData = null }) => {
+    const actaPdf2_generateActaHTML = ({ nActa, nombre, dni = null, lugar, distrito, fecha, hora = null, tipoUso = null, items, proyectoNombre, logoData = null }) => {
         const rows = (items || []).map((it) => {
             const productoLabel = actaPdf_escapeHtml(it.producto_label || it.producto || it.producto_code || '—');
             const um = actaPdf_escapeHtml(it.um || '—');
@@ -54,7 +54,16 @@ export function useActasSalidas() {
         @media print{body{padding:0}.paper{box-shadow:none;border:none}@page{size:A4;margin:10mm}.doc-table{font-size:10px}.doc-table th,.doc-table td{padding:4px 6px}}
       `;
 
-        const introText = `En la localidad de <strong>${actaPdf_escapeHtml(lugar)}</strong>, distrito de <strong>${actaPdf_escapeHtml(distrito)}</strong>, siendo las <strong>.............</strong> horas del día <strong>06 de octubre de 2025</strong>, se procede a la entrega y recepción de materiales/implementos al Sr (a) <strong>${actaPdf_escapeHtml(nombre)}</strong>, los cuales se detallan en la siguiente relación, en el marco de las actividades del proyecto antes mencionado.`;
+        const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+        const fechaLarga = (() => {
+            const m = String(fecha || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (!m) return actaPdf_escapeHtml(fecha || '');
+            return `${Number(m[3])} de ${meses[Number(m[2]) - 1]} de ${m[1]}`;
+        })();
+        const horaTexto = actaPdf_escapeHtml(hora ? String(hora).slice(0, 5) : '.............');
+        const dniTexto = dni ? `, con DNI <strong>${actaPdf_escapeHtml(dni)}</strong>` : '';
+
+        const introText = `En la localidad de <strong>${actaPdf_escapeHtml(lugar)}</strong>, distrito de <strong>${actaPdf_escapeHtml(distrito)}</strong>, siendo las <strong>${horaTexto}</strong> horas del día <strong>${fechaLarga}</strong>, se procede a la entrega y recepción de materiales/implementos al Sr (a) <strong>${actaPdf_escapeHtml(nombre)}</strong>${dniTexto}, los cuales se detallan en la siguiente relación, en el marco de las actividades del proyecto <strong>${actaPdf_escapeHtml(proyectoNombre || '')}</strong>.`;
 
         const checksHtml = `
         <div style="font-family: Arial, sans-serif; font-size:13px; line-height:1.5; margin-top:10px; max-width:700px;">
@@ -63,24 +72,26 @@ export function useActasSalidas() {
         </div>
         `;
 
+        const marca = (clave) => (tipoUso === clave ? 'X' : '&nbsp;');
+
         const Htmlmarca = `
         <div style="font-family: Arial, sans-serif; font-size:13px; margin-top:12px; max-width:700px;">
           <p>Marque con una "X" la opción correspondiente:</p>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <div>La entrega - recepción es a título personal/familiar.</div>
-            <div style="width:18px; height:18px; border:2px solid #2a4d9b; text-align:center; line-height:14px; display:flex; align-items:center; justify-content:center;">&nbsp;</div>
+            <div style="width:18px; height:18px; border:2px solid #2a4d9b; text-align:center; line-height:14px; display:flex; align-items:center; justify-content:center;">${marca('personal')}</div>
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <div>La entrega - recepción es para uso de varias familias y/o comunidad.</div>
-            <div style="width:18px; height:18px; border:2px solid #2a4d9b; display:flex; align-items:center; justify-content:center;"></div>
+            <div style="width:18px; height:18px; border:2px solid #2a4d9b; display:flex; align-items:center; justify-content:center;">${marca('comunidad')}</div>
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <div>La entrega - recepción es para la realización de trabajos en promotoría / asesoría / capacitación.</div>
-            <div style="width:18px; height:18px; border:2px solid #2a4d9b; display:flex; align-items:center; justify-content:center;"></div>
+            <div style="width:18px; height:18px; border:2px solid #2a4d9b; display:flex; align-items:center; justify-content:center;">${marca('capacitacion')}</div>
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <div>La entrega - recepción es para actividades operativas del personal.</div>
-            <div style="width:18px; height:18px; border:2px solid #2a4d9b; display:flex; align-items:center; justify-content:center;"></div>
+            <div style="width:18px; height:18px; border:2px solid #2a4d9b; display:flex; align-items:center; justify-content:center;">${marca('operativo')}</div>
           </div>
         </div>
       `;
@@ -139,9 +150,9 @@ export function useActasSalidas() {
               <div class="sign-box" id="sign-recibio-box">
                 <div class="sign-line"></div>
                 <div class="sign-meta"><strong>RECIBIÓ CONFORME</strong></div>
-                <div class="field-row"><div class="field-label">NOMBRES:</div><div class="field-value"></div></div>
+                <div class="field-row"><div class="field-label">NOMBRES:</div><div class="field-value">${actaPdf_escapeHtml(nombre || '')}</div></div>
                 <div class="field-row"><div class="field-label">APELLIDOS:</div><div class="field-value"></div></div>
-                <div class="field-row"><div class="field-label">DNI:</div><div class="field-value"></div></div>
+                <div class="field-row"><div class="field-label">DNI:</div><div class="field-value">${actaPdf_escapeHtml(dni || '')}</div></div>
               </div>
             </div>
           </div>
@@ -164,9 +175,12 @@ export function useActasSalidas() {
         const html = actaPdf2_generateActaHTML({
             nActa: nActaValue,
             nombre: form.nombre,
+            dni: form.dni || null,
             lugar: form.lugar,
             distrito: form.distrito,
             fecha: form.fecha,
+            hora: form.hora || null,
+            tipoUso: form.tipo_uso || null,
             items: draft.value,
             proyectoNombre: props.proyecto?.nombre || ''
         });

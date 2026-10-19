@@ -24,16 +24,27 @@ class SubcuentaController extends Controller
     public function porCuenta($id)
     {
         $cuenta = CuentaGeneral::findOrFail($id);
-        $fondos = Subcuenta::where("cuenta_id", $id)->with("movimientos")->get();
+        $fondos = Subcuenta::where("cuenta_id", $id)
+            ->with("movimientos")
+            ->withCount("movimientos")
+            ->get();
 
         return Inertia::render('Fondos/Index', [
-            "cuenta" => $cuenta,
+            "cuenta" => [
+                'id' => $cuenta->id,
+                'nombre' => $cuenta->nombre,
+                'descripcion' => $cuenta->descripcion,
+                'saldo_inicial' => floatval($cuenta->saldo_inicial ?? 0),
+                'saldo_actual' => SaldosService::obtenerSaldoActualCuenta($id),
+            ],
             "fondos" => $fondos,
         ]);
     }
     public function index()
     {
         $fondos = Subcuenta::with('cuenta')
+            ->with('movimientos')
+            ->withCount('movimientos')
             ->orderBy('cuenta_id', 'asc') // orden de la cuenta principal
             ->orderBy('id', 'asc')        // orden interno estable
             ->get();

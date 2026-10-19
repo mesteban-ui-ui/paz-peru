@@ -20,6 +20,7 @@ const form = reactive({
   codigo1: '',
   codigo2: String(new Date().getFullYear()),
   persona_id: null,
+  nombre_encargado: '',
   nombre: '',
   dni: '',
   lugar: '',
@@ -419,31 +420,59 @@ const showValidationErrors = (errs) => {
   Swal.fire({ title: 'Errores de validación', html, icon: 'error' });
 };
 
+const validarBorrador = () => {
+  if (!draft.value.length) { Swal.fire('Borrador vacío', 'Agrega al menos un item antes de finalizar.', 'warning'); return false; }
+  if (!form.nombre || !form.lugar || !form.distrito) { Swal.fire('Falta información', 'Completa nombre, lugar y distrito.', 'warning'); return false; }
+  return true;
+};
+
+const buildSalidaRecords = () => draft.value.map(it => ({
+  n_acta: codigoGenerado.value,
+  nombre_encargado: form.nombre_encargado || user?.name || null,
+  persona_id: form.persona_id ?? null,
+  nombre: form.nombre,
+  lugar: form.lugar,
+  distrito: form.distrito,
+  fecha: form.fecha,
+  hora: form.hora || null,
+  dni: form.dni || null,
+  tipo_uso: form.tipo_uso || null,
+  producto_code: it.producto_code,
+  producto: it.producto,
+  producto_label: it.producto_label || it.producto,
+  um: it.um,
+  cantidad: it.cantidad
+}));
+
+const guardarSalida = async () => {
+  const records = buildSalidaRecords();
+  return axios.post(`/proyectos/${props.proyecto.id}/salidas`, { items: records });
+};
+
+const resetFormulario = () => {
+  draft.value = [];
+  form.persona_id = null;
+  form.nombre = '';
+  form.dni = '';
+  form.hora = '';
+  form.lugar = '';
+  form.distrito = '';
+  form.tipo_uso = '';
+  form.fecha = new Date().toISOString().slice(0, 10);
+  resetProductFields();
+  incrementCombinedCode2(1);
+};
+
 const finalizeSave = async (options = { maintain: false }) => {
-  if (!draft.value.length) { Swal.fire('Borrador vacío', 'Agrega al menos un item antes de finalizar.', 'warning'); return; }
-  if (!form.nombre || !form.lugar || !form.distrito) { Swal.fire('Falta información', 'Completa nombre, lugar y distrito.', 'warning'); return; }
+  if (!validarBorrador()) return;
 
   const nActaValue = codigoGenerado.value;
-  const records = draft.value.map(it => ({
-    n_acta: nActaValue,
-    nombre_encargado: form.nombre_encargado ?? null,
-    nombre: form.nombre,
-    lugar: form.lugar,
-    distrito: form.distrito,
-    fecha: form.fecha,
-    producto_code: it.producto_code,
-    producto: it.producto,
-    producto_label: it.producto_label || it.producto,
-    um: it.um,
-    cantidad: it.cantidad
-  }));
-
   const confirmed = await Swal.fire({ title: options.maintain ? 'Guardar y mantener?' : 'Finalizar y guardar?', text: options.maintain ? 'Se guardará la acta y se te entregará un nuevo código.' : 'Se guardará la acta (registrada).', icon: 'question', showCancelButton: true, confirmButtonText: 'Sí, guardar', cancelButtonText: 'Cancelar' });
   if (!confirmed.isConfirmed) return;
 
   try {
     Swal.fire({ title: 'Guardando...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-    const res = await axios.post(`/proyectos/${props.proyecto.id}/salidas`, { items: records, persona_id: form.persona_id, nombre: form.nombre, lugar: form.lugar, distrito: form.distrito });
+    const res = await guardarSalida();
     Swal.close();
     if (res.data?.success) {
       Swal.fire({ icon: 'success', title: 'Guardado', html: `Acta: <strong>${nActaValue}</strong>` });
@@ -452,11 +481,9 @@ const finalizeSave = async (options = { maintain: false }) => {
         resetProductFields();
         incrementCombinedCode2(1);
       } else {
-        draft.value = [];
-        form.persona_id = null; form.nombre = ''; form.lugar = ''; form.distrito = ''; form.fecha = new Date().toISOString().slice(0, 10);
-        resetProductFields();
-        incrementCombinedCode2(1);
+        resetFormulario();
       }
+      await fetchActasGuardadas();
     } else {
       Swal.fire('Error', res.data?.error || 'La petición no devolvió success=true', 'error');
     }
@@ -467,58 +494,28 @@ const finalizeSave = async (options = { maintain: false }) => {
   }
 };
 
-/* ---------- Guardar acta y abrir la hoja de impresión (backend actas) ---------- */
+/* ---------- Guardar la salida y generar el acta para imprimir ---------- */
 const guardarEImprimirActa = async () => {
-  if (!draft.value || draft.value.length === 0) {
-    Swal.fire('Atención', 'No hay items en el borrador para guardar e imprimir.', 'warning');
-    return;
-  }
+  if (!validarBorrador()) return;
 
-  if (!form.nombre || !form.lugar || !form.distrito) {
-    Swal.fire('Faltan datos', 'Completa nombre, lugar y distrito antes de guardar el acta.', 'warning');
-    return;
-  }
-
-  const items = draft.value.map((it) => ({
-    producto: it.producto_label || it.producto,
-    um: it.um || null,
-    cantidad: Number(it.cantidad),
-  }));
-
-  const payload = {
-    fecha: form.fecha,
-    hora: form.hora || null,
-    nombre: form.nombre,
-    dni: form.dni || null,
-    lugar: form.lugar,
-    distrito: form.distrito,
-    tipo_uso: form.tipo_uso || null,
-    items,
-  };
+  const nActaValue = codigoGenerado.value;
 
   try {
     Swal.fire({ title: 'Guardando acta...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-    const res = await axios.post(`/proyectos/${props.proyecto.id}/actas`, payload);
+    const res = await guardarSalida();
     Swal.close();
 
-    if (!res.data?.url_imprimir) {
-      Swal.fire('Error', 'No se obtuvo la URL de impresión del acta.', 'error');
+    if (!res.data?.success) {
+      Swal.fire('Error', res.data?.error || 'No se pudo guardar la salida.', 'error');
       return;
     }
 
-    window.open(res.data.url_imprimir, '_blank');
+    Swal.fire({ icon: 'success', title: 'Guardado', html: `Acta: <strong>${nActaValue}</strong>`, timer: 1200, showConfirmButton: false });
 
-    draft.value = [];
-    form.persona_id = null;
-    form.nombre = '';
-    form.dni = '';
-    form.hora = '';
-    form.lugar = '';
-    form.distrito = '';
-    form.tipo_uso = '';
-    form.fecha = new Date().toISOString().slice(0, 10);
-    resetProductFields();
-    incrementCombinedCode2(1);
+    await actaPdf2_downloadPdfFile(form, draft, codigoGenerado, props);
+
+    resetFormulario();
+    await fetchActasGuardadas();
     await fetchUltimoActa();
   } catch (error) {
     Swal.close();
@@ -572,8 +569,23 @@ const fetchActasGuardadas = async () => {
   }
 };
 
-const reimprimirActa = (acta) => {
-  window.open(acta.url_imprimir, '_blank');
+const reimprimirActa = async (acta) => {
+  if (acta?.url_imprimir) {
+    window.open(acta.url_imprimir, '_blank');
+    return;
+  }
+
+  const formActa = {
+    nombre: acta.nombre || '',
+    dni: acta.dni || '',
+    lugar: acta.lugar || '',
+    distrito: acta.distrito || '',
+    fecha: acta.fecha || '',
+    hora: acta.hora || '',
+    tipo_uso: acta.tipo_uso || '',
+  };
+
+  await actaPdf2_downloadPdfFile(formActa, { value: acta.items || [] }, { value: acta.n_acta }, props);
 };
 
 onMounted(() => {

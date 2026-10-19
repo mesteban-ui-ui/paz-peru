@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Proyecto;
+use App\Services\Proyectos\ProyectoTablasService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -56,6 +57,9 @@ class SalidaController extends Controller
             'lugar'          => 'required|string|max:100',
             'distrito'       => 'required|string|max:100',
             'fecha'          => 'required|date',
+            'hora'           => 'nullable|date_format:H:i',
+            'dni'            => 'nullable|string|max:15',
+            'tipo_uso'       => 'nullable|string|max:30',
             'producto_code'  => 'nullable|string|max:120',
             'producto'       => 'nullable|string|max:120',
             'producto_label' => 'nullable|string|max:255',
@@ -77,6 +81,8 @@ class SalidaController extends Controller
         if ($validator->fails()) {
             return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
         }
+
+        ProyectoTablasService::ensure($proyecto);
 
         $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
         $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
@@ -129,7 +135,7 @@ class SalidaController extends Controller
 
                 $dataToInsert = [
                     'n_acta' => $it['n_acta'],
-                    'nombre_encargado' => $it['nombre_encargado'],
+                    'nombre_encargado' => $it['nombre_encargado'] ?? Auth::user()?->name ?? '',
                     'persona_id' => $personaId,
                     'nombre' => $it['nombre'],
                     'lugar' => $it['lugar'] ?? null,
@@ -139,6 +145,12 @@ class SalidaController extends Controller
                     'created_at' => now(),
                     'updated_at' => now(),
                 ];
+
+                foreach (['hora', 'dni', 'tipo_uso'] as $columna) {
+                    if (Schema::hasColumn($tablaSalidas, $columna)) {
+                        $dataToInsert[$columna] = $it[$columna] ?? null;
+                    }
+                }
 
                 if (Schema::hasColumn($tablaSalidas, 'producto_code')) $dataToInsert['producto_code'] = $it['producto_code'];
                 if (Schema::hasColumn($tablaSalidas, 'producto_label')) $dataToInsert['producto_label'] = $it['producto_label'] ?? null;

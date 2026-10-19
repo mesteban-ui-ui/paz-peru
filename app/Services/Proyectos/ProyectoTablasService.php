@@ -137,7 +137,9 @@ class ProyectoTablasService
 
     protected static function ensureSalidas(string $suffix): void
     {
-        self::createIfMissing('salidas_proyecto_'.$suffix, function (Blueprint $table) {
+        $tabla = 'salidas_proyecto_'.$suffix;
+
+        self::createIfMissing($tabla, function (Blueprint $table) {
             $table->id();
             $table->string('n_acta')->index();
             $table->string('nombre_encargado', 100);
@@ -146,6 +148,9 @@ class ProyectoTablasService
             $table->string('lugar')->nullable();
             $table->string('distrito')->nullable();
             $table->date('fecha')->nullable();
+            $table->time('hora')->nullable();
+            $table->string('dni', 15)->nullable();
+            $table->string('tipo_uso', 30)->nullable();
             $table->string('producto')->nullable()->index();
             $table->string('producto_code', 120)->nullable()->index();
             $table->string('producto_label', 255)->nullable();
@@ -155,6 +160,24 @@ class ProyectoTablasService
             $table->timestamps();
             $table->index(['producto_code', 'fecha']);
         });
+
+        if (Schema::hasTable($tabla) && ! Schema::hasColumn($tabla, 'hora')) {
+            Schema::table($tabla, function (Blueprint $table) {
+                $table->time('hora')->nullable();
+            });
+        }
+
+        if (Schema::hasTable($tabla) && ! Schema::hasColumn($tabla, 'dni')) {
+            Schema::table($tabla, function (Blueprint $table) {
+                $table->string('dni', 15)->nullable();
+            });
+        }
+
+        if (Schema::hasTable($tabla) && ! Schema::hasColumn($tabla, 'tipo_uso')) {
+            Schema::table($tabla, function (Blueprint $table) {
+                $table->string('tipo_uso', 30)->nullable();
+            });
+        }
     }
 
     protected static function ensureCaja(string $suffix): void

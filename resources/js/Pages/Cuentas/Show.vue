@@ -39,6 +39,11 @@
                             ← Volver a Cuentas
                         </Link>
 
+                        <Link :href="`/cuentas/${cuenta.id}/fondos`"
+                            class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition text-sm font-medium">
+                            🪙 Fondos ({{ fondos.length }})
+                        </Link>
+
                         <button @click="recalcularSaldos" :disabled="recalculando"
                             class="px-4 py-2 rounded-lg bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50 transition text-sm font-medium flex items-center gap-2">
                             <svg v-if="recalculando" class="animate-spin h-4 w-4 text-white"
@@ -58,6 +63,54 @@
                             ➕ Nuevo Movimiento
                         </Link>
                     </div>
+                </div>
+            </div>
+
+            <!-- KPIS -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow p-5 border dark:border-gray-700"
+                    :class="cuenta.saldo_actual >= 0 ? 'border-l-4 border-l-green-500' : 'border-l-4 border-l-red-500'">
+                    <p class="text-sm text-gray-600 dark:text-gray-400">Saldo Actual</p>
+                    <p class="text-2xl font-bold" :class="cuenta.saldo_actual >= 0
+                        ? 'text-green-600 dark:text-green-400'
+                        : 'text-red-600 dark:text-red-400'">
+                        S/ {{ formatoDinero(cuenta.saldo_actual) }}
+                    </p>
+                    <p class="text-xs text-gray-500 mt-1">
+                        Inicial: S/ {{ formatoDinero(cuenta.saldo_inicial) }}
+                    </p>
+                </div>
+
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow p-5 border dark:border-gray-700"
+                    :class="contarPendientesActivos() > 0
+                        ? 'border-l-4 border-l-amber-500'
+                        : 'border-l-4 border-l-gray-400'">
+                    <p class="text-sm text-gray-600 dark:text-gray-400">Pendientes Activos</p>
+                    <p class="text-2xl font-bold"
+                        :class="contarPendientesActivos() > 0 ? 'text-amber-600' : 'text-gray-500'">
+                        {{ contarPendientesActivos() }}
+                    </p>
+                    <p class="text-xs text-gray-500 mt-1">por saldar</p>
+                </div>
+
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow p-5 border dark:border-gray-700 border-l-4 border-l-indigo-500">
+                    <p class="text-sm text-gray-600 dark:text-gray-400">Movimientos</p>
+                    <p class="text-2xl font-bold text-indigo-600 dark:text-indigo-400">
+                        {{ props.movimientos.length }}
+                    </p>
+                    <p class="text-xs text-gray-500 mt-1">
+                        {{ movimientosFiltrados.length }} con los filtros actuales
+                    </p>
+                </div>
+
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow p-5 border dark:border-gray-700 border-l-4 border-l-blue-500">
+                    <p class="text-sm text-gray-600 dark:text-gray-400">Último movimiento</p>
+                    <p class="text-lg font-bold text-gray-800 dark:text-gray-100">
+                        {{ ultimoMovimiento ? formatFechaDisplay(ultimoMovimiento.fecha_operacion) : '—' }}
+                    </p>
+                    <p class="text-xs text-gray-500 mt-1 truncate">
+                        {{ ultimoMovimiento ? `#${ultimoMovimiento.numero} · ${ultimoMovimiento.descripcion}` : 'Sin movimientos' }}
+                    </p>
                 </div>
             </div>
 
@@ -386,42 +439,92 @@
                                 <div class="text-4xl mb-3">📊</div>
                                 <p class="text-lg mb-2">No hay movimientos</p>
                                 <p class="text-sm">Intenta cambiar los filtros o crear un nuevo movimiento</p>
+                                <div class="mt-4 flex items-center justify-center gap-2">
+                                    <button @click="limpiarFiltros"
+                                        class="px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 rounded-md text-sm font-medium">
+                                        Limpiar Filtros
+                                    </button>
+                                    <Link :href="`/movimientos/create?id=${cuenta.id}`"
+                                        class="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-sm font-medium">
+                                        ➕ Nuevo Movimiento
+                                    </Link>
+                                </div>
                             </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
 
-            <!-- RESUMEN FINAL -->
+            <!-- RESUMEN POR FONDO -->
             <div class="mt-6 p-4 bg-white dark:bg-gray-800 rounded-lg shadow border dark:border-gray-700">
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <div class="text-center p-3 bg-gray-50 dark:bg-gray-900 rounded-lg">
-                        <p class="text-sm text-gray-600 dark:text-gray-400">Movimientos Filtrados</p>
-                        <p class="text-2xl font-bold">{{ movimientosFiltrados.length }}</p>
-                        <p class="text-xs text-gray-500 mt-1">de {{ props.movimientos.length }} totales</p>
-                    </div>
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="font-semibold text-gray-800 dark:text-gray-100">
+                        Resumen por fondo
+                    </h2>
+                    <span class="text-xs text-gray-500 dark:text-gray-400">
+                        sobre {{ movimientosFiltrados.length }} movimientos filtrados
+                    </span>
+                </div>
 
-                    <div class="text-center p-3 bg-amber-50 dark:bg-amber-900/20 rounded-lg">
-                        <p class="text-sm text-gray-600 dark:text-gray-400">Pendientes Activos</p>
-                        <p class="text-2xl font-bold text-amber-600">{{ contarPendientesActivos() }}</p>
-                        <p class="text-xs text-amber-500 mt-1">por saldar</p>
-                    </div>
+                <div v-if="resumenPorFondo.length === 0"
+                    class="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                    Sin movimientos para mostrar
+                </div>
 
-                    <div class="text-center p-4 bg-gray-50 dark:bg-gray-900 rounded-lg">
-                        <p class="text-sm text-gray-600 dark:text-gray-400">Saldo Inicial</p>
-                        <p class="text-2xl font-bold text-gray-800 dark:text-gray-100">
-                            S/ {{ formatoDinero(saldoInicial) }}
-                        </p>
-                    </div>
-
-                    <div class="text-center p-4 rounded-lg" :class="saldoActual >= 0
-                        ? 'bg-green-50 dark:bg-green-900/20'
-                        : 'bg-red-50 dark:bg-red-900/20'">
-                        <p class="text-sm text-gray-600 dark:text-gray-400">Saldo Actual</p>
-                        <p class="text-2xl font-bold" :class="saldoActual >= 0 ? 'text-green-600' : 'text-red-600'">
-                            S/ {{ formatoDinero(saldoActual) }}
-                        </p>
-                    </div>
+                <div v-else class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr class="text-left text-gray-500 dark:text-gray-400 border-b dark:border-gray-700">
+                                <th class="py-2 pr-4">Fondo</th>
+                                <th class="py-2 pr-4 text-center">Movimientos</th>
+                                <th class="py-2 pr-4 text-right">Débitos</th>
+                                <th class="py-2 pr-4 text-right">Créditos</th>
+                                <th class="py-2 text-right">Neto</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="r in resumenPorFondo" :key="r.id ?? 'sin-fondo'"
+                                class="border-b dark:border-gray-700/60 last:border-0">
+                                <td class="py-2 pr-4">
+                                    <span v-if="r.id"
+                                        class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                                        :class="getBadgeColor(r.nombre)">
+                                        {{ r.nombre }}
+                                    </span>
+                                    <span v-else class="text-xs text-gray-400">Sin fondo</span>
+                                </td>
+                                <td class="py-2 pr-4 text-center text-gray-600 dark:text-gray-300">
+                                    {{ r.cantidad }}
+                                </td>
+                                <td class="py-2 pr-4 text-right text-green-600 font-medium whitespace-nowrap">
+                                    S/ {{ formatoDinero(r.deudor) }}
+                                </td>
+                                <td class="py-2 pr-4 text-right text-red-600 font-medium whitespace-nowrap">
+                                    S/ {{ formatoDinero(r.acreedor) }}
+                                </td>
+                                <td class="py-2 text-right font-bold whitespace-nowrap"
+                                    :class="r.neto >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'">
+                                    S/ {{ formatoDinero(r.neto) }}
+                                </td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="font-bold border-t-2 dark:border-gray-600">
+                                <td class="py-2 pr-4 text-gray-800 dark:text-gray-100">Total</td>
+                                <td class="py-2 pr-4 text-center">{{ resumenPorFondo.reduce((s, r) => s + r.cantidad, 0) }}</td>
+                                <td class="py-2 pr-4 text-right text-green-600 whitespace-nowrap">
+                                    S/ {{ formatoDinero(resumenMovimientos.totalDeudor) }}
+                                </td>
+                                <td class="py-2 pr-4 text-right text-red-600 whitespace-nowrap">
+                                    S/ {{ formatoDinero(resumenMovimientos.totalAcreedor) }}
+                                </td>
+                                <td class="py-2 text-right whitespace-nowrap"
+                                    :class="resumenMovimientos.diferencia >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'">
+                                    S/ {{ formatoDinero(resumenMovimientos.diferencia) }}
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
                 </div>
             </div>
         </div>
@@ -431,7 +534,7 @@
 <script setup>
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
 import { Head, Link, useForm, router } from "@inertiajs/vue3";
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, watch } from "vue";
 import Swal from "sweetalert2";
 
 const props = defineProps({
@@ -450,20 +553,11 @@ const filtroSoloPendientes = ref(false);
 const recalculando = ref(false);
 const ordenAscendente = ref(true)
 
-// Inicializar fil
-
-onMounted(() => {
-    console.log('MOVIMIENTOS:', props.movimientos)
-
-    props.movimientos.forEach((m, i) => {
-        console.log(`Movimiento ${i}`, {
-            id: m.id,
-            comentario: m.comentario,
-            tipo: typeof m.comentario,
-            length: m.comentario ? m.comentario.length : 0
-        })
-    })
-})
+// Último movimiento registrado (orden contable: numero, id)
+const ultimoMovimiento = computed(() => {
+    if (props.movimientos.length === 0) return null;
+    return props.movimientos[props.movimientos.length - 1];
+});
 
 
 // Contar pendientes activos
@@ -585,21 +679,32 @@ const resumenMovimientos = computed(() => {
     };
 });
 
-const saldoInicial = computed(() => {
-    if (movimientosFiltrados.value.length === 0) return 0;
-    const primerMov = movimientosFiltrados.value[0];
-    const deudor = parseFloat(primerMov.deudor || 0);
-    const acreedor = parseFloat(primerMov.acreedor || 0);
-    const saldo = parseFloat(primerMov.saldo || 0);
-    return saldo - deudor + acreedor;
-});
+// Resumen agregado por fondo sobre los movimientos filtrados
+const resumenPorFondo = computed(() => {
+    const grupos = new Map();
 
-const saldoActual = computed(() => {
-    if (movimientosFiltrados.value.length === 0) {
-        return props.cuenta.saldo_actual || 0;
-    }
-    const ultimoMov = movimientosFiltrados.value[movimientosFiltrados.value.length - 1];
-    return parseFloat(ultimoMov.saldo || 0);
+    movimientosFiltrados.value.forEach(mov => {
+        const key = mov.subcuenta?.id ?? 'sin-fondo';
+
+        if (!grupos.has(key)) {
+            grupos.set(key, {
+                id: mov.subcuenta?.id ?? null,
+                nombre: mov.subcuenta?.nombre ?? null,
+                cantidad: 0,
+                deudor: 0,
+                acreedor: 0,
+            });
+        }
+
+        const g = grupos.get(key);
+        g.cantidad += 1;
+        g.deudor += parseFloat(mov.deudor || 0);
+        g.acreedor += parseFloat(mov.acreedor || 0);
+    });
+
+    return [...grupos.values()]
+        .map(g => ({ ...g, neto: g.deudor - g.acreedor }))
+        .sort((a, b) => b.neto - a.neto);
 });
 
 // RECALCULAR SALDOS
