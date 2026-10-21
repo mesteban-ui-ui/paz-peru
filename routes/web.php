@@ -26,6 +26,7 @@ use App\Http\Controllers\Fondos\SubcuentaController;
 use App\Http\Controllers\Cuentas\CuentaGeneralController;
 use App\Http\Controllers\Movimientos\MovimientoController;
 use App\Http\Controllers\OrdenController;
+use App\Http\Controllers\Admin\UserController as AdminUserController;
 use Inertia\Inertia;
 
 Route::get('/', function () {
@@ -94,6 +95,14 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
     Route::get('/proyectos', [ProyectoController::class, 'index'])->name('proyectos.index');
     Route::get('/CrearProyecto', [CrearController::class, 'index'])->name('page.one');
     Route::post('/crear', [ProyectoController::class, 'store'])->name('proyectos.store');
+
+    Route::patch('/proyectos/{proyecto}/estado', [ProyectoController::class, 'updateEstado'])
+        ->middleware('admin')
+        ->name('proyectos.estado.update');
+
+    Route::patch('/proyectos/{proyecto}/descripcion', [ProyectoController::class, 'updateDescripcion'])
+        ->middleware('admin')
+        ->name('proyectos.descripcion.update');
 
     // Export global de proyecto
     Route::get('/proyecto/{proyecto}/exportar', [ProyectoExportController::class, 'exportarProyecto'])
@@ -263,6 +272,14 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
         Route::post('/inventario/meta', [InventarioMetaController::class, 'store']);
         Route::put('/inventario/meta/{type}/{id}', [InventarioMetaController::class, 'update']);
         Route::delete('/inventario/meta/{type}/{id}', [InventarioMetaController::class, 'destroy']);
+    });
+
+    // Gestion de usuarios (solo admin)
+    Route::middleware(['auth', 'admin'])->group(function () {
+        Route::get('/usuarios', [AdminUserController::class, 'index'])->name('usuarios.index');
+        Route::post('/usuarios', [AdminUserController::class, 'store'])->name('usuarios.store');
+        Route::put('/usuarios/{user}/role', [AdminUserController::class, 'updateRole'])->name('usuarios.role.update');
+        Route::delete('/usuarios/{user}', [AdminUserController::class, 'destroy'])->name('usuarios.destroy');
     });
 
     Route::get('/salidas/ultimo-codigo', [SalidaController::class, 'ultimoCodigo']);

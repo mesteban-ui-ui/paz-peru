@@ -32,9 +32,6 @@ class InventarioMetaController extends Controller
 
             'proyectos' => 'proyectos',
             'proyecto' => 'proyectos',
-
-            'usuarios' => 'users', // nuevo mapeo
-            'usuario' => 'users',
         ];
 
         return $map[$t] ?? null;
@@ -52,19 +49,12 @@ class InventarioMetaController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        // Usuarios: sólo exponer id, name, email y role (no password ni email_verified_at)
-        $usuarios = DB::table('users')
-            ->select('id', 'name', 'email', 'role')
-            ->orderBy('name')
-            ->get();
-
         return Inertia::render('Inventarios/MetaManager', [
             'categorias' => $categorias,
             'UnidadMedida' => $unidadMedida,
             'solicitantes' => $solicitantes,
             'personas' => $personas,
             'proyectos' => $proyectos,
-            'usuarios' => $usuarios, // enviar usuarios al frontend
         ]);
     }
 
@@ -80,18 +70,12 @@ class InventarioMetaController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $usuarios = DB::table('users')
-            ->select('id', 'name', 'email', 'role')
-            ->orderBy('name')
-            ->get();
-
         return response()->json([
             'categorias' => $categorias,
             'UnidadMedida' => $unidadMedida,
             'solicitantes' => $solicitantes,
             'personas' => $personas,
             'proyectos' => $proyectos,
-            'usuarios' => $usuarios, // incluido en el JSON
         ]);
     }
 
@@ -101,11 +85,6 @@ class InventarioMetaController extends Controller
         $table = $this->tableForType($type);
         if (!$table) {
             return response()->json(['message' => 'Tipo inválido'], 422);
-        }
-
-        // No permitimos crear usuarios desde aquí (gestión de usuarios por separado)
-        if ($table === 'users') {
-            return response()->json(['message' => 'Creación de usuarios no está permitida desde este endpoint'], 403);
         }
 
         // Personas
@@ -250,21 +229,6 @@ class InventarioMetaController extends Controller
         return response()->json(['id' => $id, 'proyecto' => $row]);
     }
 
-    if ($table === 'users') {
-        // solo permitimos actualizar el role desde este endpoint
-        $request->validate([
-            'role' => ['nullable', 'string', 'max:100'],
-        ]);
-
-        DB::table('users')->where('id', $id)->update([
-            'role' => $request->input('role'),
-            'updated_at' => now(),
-        ]);
-
-        $row = DB::table('users')->select('id', 'name', 'email', 'role')->where('id', $id)->first();
-        return response()->json(['id' => $id, 'usuario' => $row]);
-    }
-
     // default para otras tablas (nombre)
     $request->validate([
         'nombre' => ['required', 'string', 'max:255'],
@@ -287,12 +251,6 @@ class InventarioMetaController extends Controller
 
         $exists = DB::table($table)->where('id', $id)->exists();
         if (!$exists) return response()->json(['message' => 'No encontrado'], 404);
-
-        // Si quieres prevenir borrado de usuarios desde aquí, puedes bloquearlo:
-        if ($table === 'users') {
-            // return response()->json(['message' => 'No permitido eliminar usuarios desde este endpoint'], 403);
-            // Si permites borrar usuarios coméntalo o implementa autorización.
-        }
 
         DB::table($table)->where('id', $id)->delete();
 

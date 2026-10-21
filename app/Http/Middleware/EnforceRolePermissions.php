@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\UserRole;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,7 +40,7 @@ class EnforceRolePermissions
         }
 
         // El admin puede todo.
-        if ($user->role === 'admin') {
+        if ($user->role === UserRole::Admin) {
             return $next($request);
         }
 
@@ -54,7 +55,7 @@ class EnforceRolePermissions
             return $next($request);
         }
 
-        if ($user->role === 'equipo' && $this->equipoMayWrite($request, $path)) {
+        if ($user->role === UserRole::Equipo && $this->equipoMayWrite($request, $path)) {
             return $next($request);
         }
 

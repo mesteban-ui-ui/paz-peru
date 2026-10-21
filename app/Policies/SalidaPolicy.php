@@ -2,65 +2,48 @@
 
 namespace App\Policies;
 
-use App\Models\Salida;
+use App\Enums\UserRole;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
 
 class SalidaPolicy
 {
     /**
-     * Determine whether the user can view any models.
+     * Todos los autenticados pueden consultar las salidas.
      */
     public function viewAny(User $user): bool
     {
-        return false;
+        return true;
     }
 
     /**
-     * Determine whether the user can view the model.
-     */
-    public function view(User $user, Salida $salida): bool
-    {
-        return false;
-    }
-
-    /**
-     * Determine whether the user can create models.
+     * Admin y equipo pueden crear salidas.
      */
     public function create(User $user): bool
     {
-        return $user->role === 'admin';
+        return in_array($user->role, [UserRole::Admin, UserRole::Equipo], true);
     }
 
     /**
-     * Determine whether the user can update the model.
+     * Admin y equipo pueden editar salidas.
      */
-    public function update(User $user, Salida $salida): bool
+    public function update(User $user): bool
     {
-        return $user->role === 'admin';
+        return in_array($user->role, [UserRole::Admin, UserRole::Equipo], true);
     }
 
     /**
-     * Determine whether the user can delete the model.
+     * Solo admin puede eliminar salidas.
      */
-    public function delete(User $user, Salida $salida): bool
+    public function delete(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->role === UserRole::Admin;
     }
 
     /**
-     * Determine whether the user can restore the model.
+     * Cambiar el estado de una salida es una accion exclusiva del admin.
      */
-    public function restore(User $user, Salida $salida): bool
+    public function cambiarEstado(User $user): bool
     {
-        return false;
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, Salida $salida): bool
-    {
-        return false;
+        return $user->role === UserRole::Admin;
     }
 }

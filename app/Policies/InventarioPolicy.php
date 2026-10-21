@@ -2,31 +2,40 @@
 
 namespace App\Policies;
 
+use App\Enums\UserRole;
 use App\Models\User;
 
 class InventarioPolicy
 {
-    public function viewAny(User $user)
+    /**
+     * Todos los autenticados pueden consultar el inventario.
+     */
+    public function viewAny(User $user): bool
     {
-        // Todos pueden ver
         return true;
     }
 
-    public function create(User $user)
+    /**
+     * Solo admin puede crear inventarios.
+     */
+    public function create(User $user): bool
     {
-        // Solo admin puede crear
-        return $user->role === 'admin';
+        return $user->role === UserRole::Admin;
     }
 
-    public function update(User $user)
+    /**
+     * Solo admin puede editar inventarios.
+     */
+    public function update(User $user): bool
     {
-        // Solo admin puede editar
-        return $user->role === 'admin';
+        return $user->role === UserRole::Admin;
     }
 
-    public function delete(User $user)
+    /**
+     * Solo admin puede eliminar inventarios.
+     */
+    public function delete(User $user): bool
     {
-        // Solo admin puede borrar
-        return $user->role === 'admin';
+        return $user->role === UserRole::Admin;
     }
 }

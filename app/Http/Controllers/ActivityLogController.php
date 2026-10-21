@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use App\Models\ActivityLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,11 +19,12 @@ class ActivityLogController extends Controller
                 if (is_string($log->changes)) {
                     $log->changes = json_decode($log->changes, true);
                 }
+
                 return $log;
             });
 
         return Inertia::render('Logs/Index', [
-            'logs' => $logs
+            'logs' => $logs,
         ]);
     }
 
@@ -32,7 +34,7 @@ class ActivityLogController extends Controller
         $user = Auth::user();
 
         // Solo admin puede ver este endpoint
-        if (! $user || $user->role !== 'admin') {
+        if (! $user || $user->role !== UserRole::Admin) {
             return response()->json(['ok' => false, 'message' => 'Unauthorized'], 403);
         }
 
@@ -48,6 +50,7 @@ class ActivityLogController extends Controller
                 if (is_string($log->changes)) {
                     $log->changes = json_decode($log->changes, true);
                 }
+
                 return $log;
             });
 

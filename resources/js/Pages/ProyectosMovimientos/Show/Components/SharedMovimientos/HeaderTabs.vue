@@ -65,4 +65,8 @@ defineEmits(['cambiar-pestana']);
     <p class="text-sm text-gray-500 dark:text-gray-400">
         Estado: {{ proyecto.estado }} — Inicio: {{ proyecto.fecha_inicio }} — Fin: {{ proyecto.fecha_fin ?? 'Pendiente' }}
     </p>
+    <p v-if="proyecto.descripcion" class="mt-1 max-w-3xl text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+        <span class="font-semibold text-gray-500 dark:text-gray-400">Descripción:</span>
+        {{ proyecto.descripcion }}
+    </p>
 </template>

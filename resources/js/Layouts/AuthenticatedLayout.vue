@@ -53,6 +53,12 @@ const showingNavigationDropdown = ref(false);
                                     Proyectos
                                 </NavLink>
 
+                                <NavLink v-if="$page.props.auth.user?.role === 'admin'" :href="route('usuarios.index')"
+                                    :active="route().current('usuarios.index')"
+                                    class="text-blue-600 hover:text-blue-800 text-sm font-semibold transition duration-300">
+                                    Usuarios
+                                </NavLink>
+
                             </div>
                         </div>
 
@@ -78,7 +84,7 @@ const showingNavigationDropdown = ref(false);
 
                                     <template #content>
                                         <DropdownLink :href="route('profile.edit')">
-                                            Profile
+                                            Perfil
                                         </DropdownLink>
                                         <DropdownLink :href="route('logout')" method="post" as="button">
                                             Log Out
@@ -123,6 +129,11 @@ const showingNavigationDropdown = ref(false);
                         <ResponsiveNavLink :href="route('dashboard')" :active="route().current('dashboard')">
                             Dashboard
                         </ResponsiveNavLink>
+
+                        <ResponsiveNavLink v-if="$page.props.auth.user?.role === 'admin'" :href="route('usuarios.index')"
+                            :active="route().current('usuarios.index')">
+                            Usuarios
+                        </ResponsiveNavLink>
                     </div>
 
                     <!-- Responsive Settings Options -->
@@ -138,7 +149,7 @@ const showingNavigationDropdown = ref(false);
 
                         <div class="mt-3 space-y-1">
                             <ResponsiveNavLink :href="route('profile.edit')">
-                                Profile
+                                Perfil
                             </ResponsiveNavLink>
                             <ResponsiveNavLink :href="route('logout')" method="post" as="button">
                                 Log Out

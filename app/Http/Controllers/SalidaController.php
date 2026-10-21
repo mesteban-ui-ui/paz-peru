@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Proyecto;
+use App\Models\Salida;
 use App\Services\Proyectos\ProyectoTablasService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,8 @@ class SalidaController extends Controller
 
     public function store(Request $request, Proyecto $proyecto)
     {
+        $this->authorize('create', Salida::class);
+
         $isBulk = $request->has('items') && is_array($request->input('items'));
 
         $itemRules = [
@@ -243,6 +246,8 @@ class SalidaController extends Controller
 
     public function update(Request $request, $proyectoId, $id)
     {
+        $this->authorize('update', Salida::class);
+
         $proyecto = Proyecto::findOrFail($proyectoId);
         $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
         $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
@@ -267,6 +272,9 @@ class SalidaController extends Controller
      * hacemos una validación mínima y actualizamos únicamente ese campo.
      */
         if ($request->has('estado') && count($request->all()) === 1) {
+            // Cambiar el estado de una salida es exclusivo del admin.
+            $this->authorize('cambiarEstado', Salida::class);
+
             // Validar solo estado
             $validatorEstado = \Illuminate\Support\Facades\Validator::make($request->only('estado'), [
                 'estado' => 'required|in:pendiente,aceptado',
@@ -503,6 +511,8 @@ class SalidaController extends Controller
     }
     public function aceptarMultiple(Request $request, $proyectoId)
     {
+        $this->authorize('cambiarEstado', Salida::class);
+
         $request->validate([
             'ids' => 'required|array|min:1',
             'ids.*' => 'integer'
@@ -550,6 +560,8 @@ class SalidaController extends Controller
 
     public function destroy($proyectoId, $id)
     {
+        $this->authorize('delete', Salida::class);
+
         $proyecto = Proyecto::findOrFail($proyectoId);
 
         $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();

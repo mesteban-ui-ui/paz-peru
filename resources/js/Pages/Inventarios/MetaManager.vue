@@ -13,7 +13,6 @@ const props = defineProps({
   solicitantes: { type: Array, default: () => [] },
   personas: { type: Array, default: () => [] },
   proyectos: { type: Array, default: () => [] },
-  usuarios: { type: Array, default: () => [] }, 
 });
 
 const activeTab = ref('categorias');
@@ -22,7 +21,6 @@ const unidades = ref([]);
 const solicitantes = ref([]);
 const personas = ref([]);
 const proyectos = ref([]);
-const usuarios = ref([]); // nuevo array para usuarios
 const query = ref('');
 
 const newItem = ref({ nombre: '', lugar: '', distrito: '' });
@@ -54,12 +52,6 @@ onMounted(() => {
     fecha_inicio: p.fecha_inicio ?? '',
     fecha_fin: p.fecha_fin ?? ''
   }));
-  usuarios.value = (props.usuarios || []).map(u => ({
-    id: u.id,
-    name: u.name ?? '',
-    email: u.email ?? '',
-    role: u.role ?? ''
-  }));
   verificarDatos();
 });
 
@@ -78,11 +70,6 @@ const resetNewProyecto = () => {
 const addItem = async () => {
   // detecta tipo
   const type = activeTab.value === 'UnidadMedida' ? 'UnidadMedida' : activeTab.value;
-
-  // No permitimos crear usuarios desde aquí
-  if (type === 'usuarios') {
-    return Swal.fire('Atención', 'La creación de usuarios se gestiona desde el módulo de usuarios del sistema.', 'info');
-  }
 
   // validaciones básicas
   if (type === 'personas') {
@@ -172,9 +159,6 @@ const startEdit = (type, item) => {
       fecha_inicio: item.fecha_inicio ?? '',
       fecha_fin: item.fecha_fin ?? ''
     };
-  } else if (type === 'usuarios') {
-    // Solo permitimos editar role
-    editing.value = { type, id: item.id, role: item.role ?? '' };
   } else {
     editing.value = { type, id: item.id, nombre: item.nombre ?? '' };
   }
@@ -219,16 +203,6 @@ const saveEdit = async () => {
         proyectos.value[idx].descripcion = editing.value.descripcion;
         proyectos.value[idx].fecha_inicio = payload.fecha_inicio ?? '';
         proyectos.value[idx].fecha_fin = payload.fecha_fin ?? '';
-      }
-    } else if (type === 'usuarios') {
-      // Solo actualizar role
-      await axios.put(`${endpointBase}/${type}/${editing.value.id}`, {
-        role: editing.value.role
-      });
-
-      const idx = usuarios.value.findIndex(x => x.id === editing.value.id);
-      if (idx !== -1) {
-        usuarios.value[idx].role = editing.value.role;
       }
     } else {
       await axios.put(`${endpointBase}/${type}/${editing.value.id}`, {
@@ -284,11 +258,6 @@ const saveEdit = async () => {
 const cancelEdit = () => editing.value = {};
 
 const removeItem = async (type, item) => {
-  // Por seguridad no habilitamos borrar usuarios desde aquí por defecto
-  if (type === 'usuarios') {
-    return Swal.fire('Prohibido', 'Eliminar usuarios desde este panel no está permitido.', 'info');
-  }
-
   const label = type === 'personas' ? (item.nombre + ' - ' + (item.lugar ?? '')) : item.nombre;
   const ok = await Swal.fire({
     title: 'Confirmar borrado',
@@ -322,30 +291,13 @@ const filteredList = (tab) => {
     : tab === 'UnidadMedida' ? unidades.value
       : tab === 'solicitantes' ? solicitantes.value
         : tab === 'personas' ? personas.value
-          : tab === 'proyectos' ? proyectos.value
-            : usuarios.value;
+          : proyectos.value;
 
   if (!q) return list;
   return list.filter(it =>
-    ((it.nombre || '') + ' ' + (it.descripcion || '') + ' ' + (it.lugar || '') + ' ' + (it.distrito || '') + ' ' + (it.estado || '') + ' ' + (it.fecha_inicio || '') + ' ' + (it.fecha_fin || '') + ' ' + (it.name || '') + ' ' + (it.email || '') + ' ' + (it.role || ''))
+    ((it.nombre || '') + ' ' + (it.descripcion || '') + ' ' + (it.lugar || '') + ' ' + (it.distrito || '') + ' ' + (it.estado || '') + ' ' + (it.fecha_inicio || '') + ' ' + (it.fecha_fin || ''))
       .toString().toLowerCase().includes(q)
   );
-};
-
-// Función para refrescar solo usuarios desde el servidor (útil después de cambios)
-const refreshUsuarios = async () => {
-  try {
-    const { data } = await axios.get(endpointBase);
-    if (Array.isArray(data.usuarios)) {
-      usuarios.value = data.usuarios.map(u => ({ id: u.id, name: u.name ?? '', email: u.email ?? '', role: u.role ?? '' }));
-      Swal.fire('OK', 'Usuarios actualizados', 'success');
-    } else {
-      Swal.fire('Info', 'No se encontraron usuarios en la respuesta del servidor', 'info');
-    }
-  } catch (err) {
-    console.error('Error al refrescar usuarios:', err);
-    Swal.fire('Error', 'No se pudo actualizar usuarios', 'error');
-  }
 };
 
 // mostrarBoton siempre true (botón siempre visible)
@@ -355,11 +307,6 @@ const mostrarBoton = ref(true);
 const verificarDatos = async () => {
   try {
     const { data } = await axios.get(endpointBase);
-
-    // Opcional: puedes seguir usando esta info para sincronizar arrays
-    if (Array.isArray(data.usuarios)) {
-      usuarios.value = data.usuarios.map(u => ({ id: u.id, name: u.name ?? '', email: u.email ?? '', role: u.role ?? '' }));
-    }
 
     // NO modificamos mostrarBoton — el botón debe seguir visible
   } catch (error) {
@@ -432,14 +379,6 @@ const insertarDatosIniciales = async () => {
           }
         }
       }
-
-      // usuarios
-      if (Array.isArray(payload.usuarios)) {
-        for (const u of payload.usuarios) {
-          const exists = usuarios.value.some(x => x.id === u.id || (x.email && x.email === u.email));
-          if (!exists && !u.skipped) usuarios.value.unshift({ id: u.id, name: u.name ?? '', email: u.email ?? '', role: u.role ?? '' });
-        }
-      }
     }
 
     const successMsg = res.data?.message || (payload ? '✅ Datos iniciales cargados correctamente' : '✅ Insertado');
@@ -480,7 +419,7 @@ const insertarDatosIniciales = async () => {
               <div>
               </div>
               <p class="text-sm text-muted-foreground dark:text-gray-400">
-                Categorías, Unidades, Solicitantes, Personas, Proyectos y Usuarios — administración rápida y segura
+                Categorías, Unidades, Solicitantes, Personas y Proyectos — administración rápida y segura
               </p>
             </div>
           </div>
@@ -557,18 +496,6 @@ const insertarDatosIniciales = async () => {
               {{ proyectos.length }}
             </span>
           </button>
-
-          <button @click="activeTab = 'usuarios'" :class="[
-            'px-4 py-2 rounded-lg text-sm font-medium transition-colors',
-            activeTab === 'usuarios'
-              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow'
-              : 'bg-white border dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200 hover:dark:bg-gray-700'
-          ]">
-            Usuarios
-            <span class="ml-2 text-xs text-muted-foreground dark:text-gray-400">
-              {{ usuarios.length }}
-            </span>
-          </button>
         </nav>
 
         <!-- form -->
@@ -576,15 +503,6 @@ const insertarDatosIniciales = async () => {
           <div v-if="activeTab === 'proyectos'">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
               <!-- aquí podrías colocar inputs específicos para proyectos si quieres -->
-            </div>
-          </div>
-
-          <div v-else-if="activeTab === 'usuarios'">
-            <div class="p-3 rounded bg-yellow-50 dark:bg-yellow-900/20 border mb-3">
-              <p class="text-sm">La creación y eliminación de usuarios se gestiona desde el módulo de usuarios del sistema. Aquí solo puedes editar el <strong>role</strong> de cada usuario.</p>
-            </div>
-            <div class="flex justify-end gap-2">
-              <button @click="refreshUsuarios" class="px-3 py-2 rounded-lg border bg-white hover:bg-gray-50 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100">🔄 Refrescar usuarios</button>
             </div>
           </div>
 
@@ -632,13 +550,7 @@ const insertarDatosIniciales = async () => {
               <tr>
                 <th class="px-4 py-3 text-left text-sm font-medium text-muted-foreground dark:text-gray-300 w-12">#</th>
 
-                <!-- columnas para usuarios -->
-                <th v-if="activeTab === 'usuarios'" class="px-4 py-3 text-left text-sm font-medium text-muted-foreground dark:text-gray-300">Nombre</th>
-                <th v-if="activeTab === 'usuarios'" class="px-4 py-3 text-left text-sm font-medium text-muted-foreground dark:text-gray-300">Email</th>
-                <th v-if="activeTab === 'usuarios'" class="px-4 py-3 text-left text-sm font-medium text-muted-foreground dark:text-gray-300 w-40">Role</th>
-
-                <!-- columnas para otros tipos -->
-                <th v-if="!['usuarios'].includes(activeTab)" class="px-4 py-3 text-left text-sm font-medium text-muted-foreground dark:text-gray-300">Nombre</th>
+                <th class="px-4 py-3 text-left text-sm font-medium text-muted-foreground dark:text-gray-300">Nombre</th>
 
                 <th v-if="activeTab === 'personas'" class="px-4 py-3 text-left text-sm font-medium text-muted-foreground dark:text-gray-300 w-32">Lugar</th>
                 <th v-if="activeTab === 'personas'" class="px-4 py-3 text-left text-sm font-medium text-muted-foreground dark:text-gray-300 w-32">Distrito</th>
@@ -656,85 +568,60 @@ const insertarDatosIniciales = async () => {
               <tr v-for="(item, idx) in filteredList(activeTab)" :key="item.id" class="hover:bg-gray-50 dark:hover:bg-gray-700">
                 <td class="px-4 py-3 text-sm w-12">{{ idx + 1 }}</td>
 
-                <!-- Usuarios row -->
-                <template v-if="activeTab === 'usuarios'">
-                  <td class="px-4 py-3 text-sm">
-                    <div class="truncate">{{ item.name }}</div>
-                  </td>
-                  <td class="px-4 py-3 text-sm">
-                    <div class="truncate">{{ item.email }}</div>
-                  </td>
-                  <td class="px-4 py-3 text-sm w-40">
-                    <div v-if="editing.id === item.id && editing.type === activeTab">
-                      <select v-model="editing.role" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100">
-                        <option value="">-- Sin role --</option>
-                        <option value="admin">admin</option>
-                        <option value="equipo">equipo</option>
-                        <option value="miembro">miembro</option>
-                        <!-- agrega/ajusta roles según tu aplicación -->
-                      </select>
-                    </div>
-                    <div v-else class="truncate">{{ item.role }}</div>
-                  </td>
-                </template>
+                <td class="px-4 py-3 text-sm">
+                  <!-- Solo mostramos input para nombre si NO es proyectos -->
+                  <div v-if="editing.id === item.id && editing.type === activeTab && activeTab !== 'proyectos'">
+                    <input v-model="editing.nombre" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
+                  </div>
+                  <div v-else class="truncate">{{ item.nombre }}</div>
+                </td>
 
-                <!-- Otro tipo row -->
-                <template v-else>
-                  <td class="px-4 py-3 text-sm">
-                    <!-- Solo mostramos input para nombre si NO es proyectos -->
-                    <div v-if="editing.id === item.id && editing.type === activeTab && activeTab !== 'proyectos'">
-                      <input v-model="editing.nombre" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
-                    </div>
-                    <div v-else class="truncate">{{ item.nombre }}</div>
-                  </td>
+                <td v-if="activeTab === 'personas'" class="px-4 py-3 text-sm w-32">
+                  <div v-if="editing.id === item.id && editing.type === activeTab">
+                    <input v-model="editing.lugar" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
+                  </div>
+                  <div v-else class="truncate">{{ item.lugar }}</div>
+                </td>
 
-                  <td v-if="activeTab === 'personas'" class="px-4 py-3 text-sm w-32">
-                    <div v-if="editing.id === item.id && editing.type === activeTab">
-                      <input v-model="editing.lugar" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
-                    </div>
-                    <div v-else class="truncate">{{ item.lugar }}</div>
-                  </td>
+                <td v-if="activeTab === 'personas'" class="px-4 py-3 text-sm w-32">
+                  <div v-if="editing.id === item.id && editing.type === activeTab">
+                    <input v-model="editing.distrito" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
+                  </div>
+                  <div v-else class="truncate">{{ item.distrito }}</div>
+                </td>
 
-                  <td v-if="activeTab === 'personas'" class="px-4 py-3 text-sm w-32">
-                    <div v-if="editing.id === item.id && editing.type === activeTab">
-                      <input v-model="editing.distrito" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
-                    </div>
-                    <div v-else class="truncate">{{ item.distrito }}</div>
-                  </td>
+                <td v-if="activeTab === 'proyectos'" class="px-4 py-3 text-sm w-28">
+                  <div v-if="editing.id === item.id && editing.type === activeTab">
+                    <select v-model="editing.estado" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100">
+                      <option>En Proceso</option>
+                      <option>Pausado</option>
+                      <option>Terminado</option>
+                    </select>
 
-                  <td v-if="activeTab === 'proyectos'" class="px-4 py-3 text-sm w-28">
-                    <div v-if="editing.id === item.id && editing.type === activeTab">
-                      <select v-model="editing.estado" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100">
-                        <option>En Proceso</option>
-                        <option>Pausado</option>
-                        <option>Terminado</option>
-                      </select>
+                  </div>
+                  <div v-else class="truncate">{{ item.estado }}</div>
+                </td>
 
-                    </div>
-                    <div v-else class="truncate">{{ item.estado }}</div>
-                  </td>
+                <td v-if="activeTab === 'proyectos'" class="px-4 py-3 text-sm">
+                  <div v-if="editing.id === item.id && editing.type === activeTab">
+                    <input v-model="editing.descripcion" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
+                  </div>
+                  <div v-else class="truncate">{{ item.descripcion }}</div>
+                </td>
 
-                  <td v-if="activeTab === 'proyectos'" class="px-4 py-3 text-sm">
-                    <div v-if="editing.id === item.id && editing.type === activeTab">
-                      <input v-model="editing.descripcion" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
-                    </div>
-                    <div v-else class="truncate">{{ item.descripcion }}</div>
-                  </td>
+                <td v-if="activeTab === 'proyectos'" class="px-4 py-3 text-sm w-32">
+                  <div v-if="editing.id === item.id && editing.type === activeTab">
+                    <input v-model="editing.fecha_inicio" type="date" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
+                  </div>
+                  <div v-else class="truncate">{{ item.fecha_inicio }}</div>
+                </td>
 
-                  <td v-if="activeTab === 'proyectos'" class="px-4 py-3 text-sm w-32">
-                    <div v-if="editing.id === item.id && editing.type === activeTab">
-                      <input v-model="editing.fecha_inicio" type="date" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
-                    </div>
-                    <div v-else class="truncate">{{ item.fecha_inicio }}</div>
-                  </td>
-
-                  <td v-if="activeTab === 'proyectos'" class="px-4 py-3 text-sm w-32">
-                    <div v-if="editing.id === item.id && editing.type === activeTab">
-                      <input v-model="editing.fecha_fin" type="date" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
-                    </div>
-                    <div v-else class="truncate">{{ item.fecha_fin }}</div>
-                  </td>
-                </template>
+                <td v-if="activeTab === 'proyectos'" class="px-4 py-3 text-sm w-32">
+                  <div v-if="editing.id === item.id && editing.type === activeTab">
+                    <input v-model="editing.fecha_fin" type="date" class="p-2 border rounded-lg w-full dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100" />
+                  </div>
+                  <div v-else class="truncate">{{ item.fecha_fin }}</div>
+                </td>
 
                 <!-- Acciones -->
                 <td class="px-4 py-3 text-right text-sm w-28">
@@ -745,14 +632,13 @@ const insertarDatosIniciales = async () => {
 
                   <div v-else class="flex justify-end gap-2">
                     <button @click="startEdit(activeTab, item)" class="px-3 py-1 rounded-lg bg-yellow-400 hover:bg-yellow-500">Editar</button>
-                    <!-- eliminar solo para tabs no-usuarios -->
-                    <button v-if="activeTab !== 'usuarios'" @click="removeItem(activeTab, item)" class="px-3 py-1 rounded-lg bg-red-600 text-white hover:bg-red-700">Eliminar</button>
+                    <button @click="removeItem(activeTab, item)" class="px-3 py-1 rounded-lg bg-red-600 text-white hover:bg-red-700">Eliminar</button>
                   </div>
                 </td>
               </tr>
 
               <tr v-if="(filteredList(activeTab) || []).length === 0">
-                <td :colspan="activeTab === 'usuarios' ? 4 : 8" class="px-4 py-6 text-center text-sm text-muted-foreground dark:text-gray-400">
+                <td colspan="8" class="px-4 py-6 text-center text-sm text-muted-foreground dark:text-gray-400">
                   No hay registros
                 </td>
               </tr>

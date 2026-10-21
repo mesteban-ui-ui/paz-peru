@@ -6,6 +6,7 @@ use App\Models\Proyecto;
 use App\Models\Categoria; 
 use App\Models\UnidadMedida;         
 use App\Models\Solicitante;
+use App\Models\Inventario;
 use App\Models\InventarioVinculado;
 use App\Models\ActivityLog;
 use Illuminate\Http\Request;
@@ -51,6 +52,8 @@ class InventarioController extends Controller
 
     public function store(Request $request, $proyectoId)
     {
+        $this->authorize('create', Inventario::class);
+
         $request->validate([
             'codigo' => 'required|string|max:255',
             'fecha' => 'required|date',
@@ -229,6 +232,8 @@ class InventarioController extends Controller
 
     public function update(Request $request, $proyectoId, $id)
     {
+        $this->authorize('update', Inventario::class);
+
         $request->validate([
             'fecha' => 'required|date',
             'descripcion' => 'required|string',
@@ -283,6 +288,8 @@ class InventarioController extends Controller
 
     public function destroy($proyectoId, $id)
     {
+        $this->authorize('delete', Inventario::class);
+
         DB::beginTransaction();
 
         try {
