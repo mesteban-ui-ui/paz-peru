@@ -5,7 +5,6 @@ namespace Tests\Feature\Contabilidad;
 use App\Models\CuentaGeneral;
 use App\Models\Movimiento;
 use App\Models\Subcuenta;
-use App\Models\SubcuentaMovimiento;
 use App\Services\SaldosService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -109,7 +108,8 @@ class SaldosServiceTest extends TestCase
     }
 
     /**
-     * La subcuenta (fondo) lleva su propio historial en `subcuentas_movimientos`.
+     * El fondo (subcuenta) toma su historial del propio libro contable:
+     * los asientos de `movimientos` que llevan su `subcuenta_id`.
      * Al recalcular la cuenta general, cada fondo afectado se recalcula UNA sola vez
      * y queda con el saldo correcto.
      */
@@ -126,7 +126,7 @@ class SaldosServiceTest extends TestCase
             'saldo_inicial' => 200,
         ]);
 
-        // El movimiento en la cuenta general que queda ligado al fondo...
+        // El movimiento en la cuenta general que queda ligado al fondo.
         Movimiento::create([
             'cuenta_general_id' => $cuenta->id,
             'numero' => 1,
@@ -136,18 +136,100 @@ class SaldosServiceTest extends TestCase
             'subcuenta_id' => $fondo->id,
         ]);
 
-        // ...y su contrapartida en el historial propio del fondo (igual que hace MovimientoController).
-        SubcuentaMovimiento::create([
-            'subcuenta_id' => $fondo->id,
-            'fecha' => '2026-03-01',
-            'descripcion' => 'Salida de fondo',
-            'deudor' => 0,
-            'acreedor' => 100,
-        ]);
-
         SaldosService::recalcularCuenta($cuenta->id);
 
-        // 200 inicial - 100 = 100
-        $this->assertEquals(100.0, (float) $fondo->fresh()->saldo_actual);
+        // 200 inicial + 100 deudor = 300
+        $this->assertEquals(300.0, (float) $fondo->fresh()->saldo_actual);
+    }
+
+    /**
+     * El saldo inicial del fondo es un dato de apertura, NO un asiento:
+     * no puede duplicarse por aparecer dos veces (una como `saldo_inicial`
+     * y otra como movimiento).
+     */
+    public function test_el_saldo_inicial_del_fondo_no_se_duplica(): void
+    {
+        $cuenta = CuentaGeneral::create([
+            'nombre' => 'Cuenta sin asientos',
+            'saldo_inicial' => 0,
+        ]);
+
+        $fondo = Subcuenta::create([
+            'cuenta_id' => $cuenta->id,
+            'nombre' => 'Fondo con saldo inicial',
+            'saldo_inicial' => 1000,
+        ]);
+
+        $this->assertEquals(1000.0, SaldosService::obtenerSaldoActualSubcuenta($fondo->id));
+
+        Movimiento::create([
+            'cuenta_general_id' => $cuenta->id,
+            'numero' => 1,
+            'fecha_operacion' => '2026-03-01',
+            'deudor' => 0,
+            'acreedor' => 250,
+            'subcuenta_id' => $fondo->id,
+        ]);
+
+        // 1000 - 250 = 750 (y no 750 - 1000 por el doble conteo)
+        $this->assertEquals(750.0, SaldosService::obtenerSaldoActualSubcuenta($fondo->id));
+
+        SaldosService::recalcularSubcuenta($fondo->id);
+
+        $this->assertEquals(750.0, (float) $fondo->fresh()->saldo_actual);
+    }
+
+    /**
+     * El lote usa la misma fórmula que el saldo individual.
+     */
+    public function test_el_lote_devuelve_los_mismos_saldos_que_el_calculo_individual(): void
+    {
+        $cuenta = CuentaGeneral::create([
+            'nombre' => 'Cuenta para lote',
+            'saldo_inicial' => 0,
+        ]);
+
+        $fondoA = Subcuenta::create([
+            'cuenta_id' => $cuenta->id,
+            'nombre' => 'Fondo A',
+            'saldo_inicial' => 500,
+        ]);
+
+        $fondoB = Subcuenta::create([
+            'cuenta_id' => $cuenta->id,
+            'nombre' => 'Fondo B',
+            'saldo_inicial' => 0,
+        ]);
+
+        Movimiento::create([
+            'cuenta_general_id' => $cuenta->id,
+            'numero' => 1,
+            'fecha_operacion' => '2026-03-01',
+            'deudor' => 120.55,
+            'acreedor' => 0,
+            'subcuenta_id' => $fondoA->id,
+        ]);
+
+        Movimiento::create([
+            'cuenta_general_id' => $cuenta->id,
+            'numero' => 2,
+            'fecha_operacion' => '2026-03-02',
+            'deudor' => 0,
+            'acreedor' => 30.25,
+            'subcuenta_id' => $fondoB->id,
+        ]);
+
+        $lote = SaldosService::obtenerSaldosSubcuentasPorLote([$fondoA->id, $fondoB->id]);
+
+        $this->assertEquals(
+            SaldosService::obtenerSaldoActualSubcuenta($fondoA->id),
+            $lote[$fondoA->id]
+        );
+        $this->assertEquals(
+            SaldosService::obtenerSaldoActualSubcuenta($fondoB->id),
+            $lote[$fondoB->id]
+        );
+        $this->assertEquals(620.55, $lote[$fondoA->id]);
+        $this->assertEquals(-30.25, $lote[$fondoB->id]);
     }
 }

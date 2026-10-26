@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Proyecto;
 use App\Models\Salida;
 use App\Services\Proyectos\ProyectoTablasService;
+use App\Services\Salidas\SalidaActaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -57,6 +58,8 @@ class SalidaController extends Controller
             'n_acta'         => 'required|string|max:50',
             'nombre_encargado' => 'nullable|string|max:100',
             'nombre'         => 'required|string|max:100',
+            'nombres'        => 'nullable|string|max:100',
+            'apellidos'      => 'nullable|string|max:100',
             'lugar'          => 'required|string|max:100',
             'distrito'       => 'required|string|max:100',
             'fecha'          => 'required|date',
@@ -101,9 +104,43 @@ class SalidaController extends Controller
 
         $items = $isBulk ? $request->input('items') : [$request->all()];
         $inserted = [];
+        $servicio = app(SalidaActaService::class);
+        $nActa = trim((string) ($items[0]['n_acta'] ?? ''));
+
+        foreach ($items as $item) {
+            if (trim((string) ($item['n_acta'] ?? '')) !== $nActa) {
+                return response()->json([
+                    'success' => false,
+                    'errors' => ['n_acta' => ['Todos los ítems deben pertenecer al mismo número de acta.']],
+                ], 422);
+            }
+        }
+
+        try {
+            $servicio->partesActa($nActa);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'errors' => ['n_acta' => [$e->getMessage()]],
+            ], 422);
+        }
+
+        $existeActa = \App\Models\Acta::where('proyecto_id', $proyecto->id)->where('n_acta', $nActa)->exists();
+        $existeSalida = Salida::where('proyecto_id', $proyecto->id)->where('n_acta', $nActa)->exists();
+        $numeroOcupado = $servicio->numeroOcupado($proyecto->id, $nActa);
+
+        if ($existeActa || $existeSalida || $numeroOcupado) {
+            return response()->json([
+                'success' => false,
+                'errors' => ['n_acta' => ['Ya existe un acta con ese número en este proyecto.']],
+            ], 422);
+        }
 
         DB::beginTransaction();
         try {
+            $central = null;
+            $itemsNormalizados = [];
+
             foreach ($items as $rawItem) {
                 $it = is_array($rawItem) ? $rawItem : (array) $rawItem;
 
@@ -112,6 +149,8 @@ class SalidaController extends Controller
                 }
 
                 $it['nombre'] = trim((string)($it['nombre'] ?? ''));
+                $it['nombres'] = trim((string)($it['nombres'] ?? ''));
+                $it['apellidos'] = trim((string)($it['apellidos'] ?? ''));
                 $it['producto_code'] = (string)($it['producto_code'] ?? '');
                 $it['cantidad'] = isset($it['cantidad']) ? (float)$it['cantidad'] : 0;
 
@@ -149,7 +188,14 @@ class SalidaController extends Controller
                     'updated_at' => now(),
                 ];
 
-                foreach (['hora', 'dni', 'tipo_uso'] as $columna) {
+                if (! $central) {
+                    $central = $servicio->crearCabecera($proyecto, $it, $personaId, Auth::id());
+                }
+
+                $dataToInsert['salida_id'] = $central->id;
+                $itemsNormalizados[] = $it;
+
+                foreach (['hora', 'dni', 'tipo_uso', 'nombres', 'apellidos'] as $columna) {
                     if (Schema::hasColumn($tablaSalidas, $columna)) {
                         $dataToInsert[$columna] = $it[$columna] ?? null;
                     }
@@ -211,11 +257,19 @@ class SalidaController extends Controller
                     'producto_code' => $codigoBuscar,
                     'cantidad' => $it['cantidad'],
                     'nuevoStock' => $nuevoStock,
+                    'salida_id' => $central->id,
                 ];
             }
 
+            $acta = $servicio->crearActa($central, $itemsNormalizados);
+
             DB::commit();
-            return response()->json(['success' => true, 'inserted' => $inserted]);
+            return response()->json([
+                'success' => true,
+                'inserted' => $inserted,
+                'salida_id' => $central->id,
+                'acta_id' => $acta->id,
+            ]);
         } catch (\Throwable $e) {
             DB::rollBack();
             Log::error('store - Error guardando salidas: ' . $e->getMessage(), [
@@ -251,6 +305,7 @@ class SalidaController extends Controller
         $proyecto = Proyecto::findOrFail($proyectoId);
         $tablaSalidas = 'salidas_proyecto_' . $proyecto->tablaSuffix();
         $tablaInventario = 'inventario_proyecto_' . $proyecto->tablaSuffix();
+        $servicio = app(SalidaActaService::class);
 
         if (!Schema::hasTable($tablaSalidas)) {
             Log::error("update: tabla salidas no existe: {$tablaSalidas}");
@@ -265,6 +320,67 @@ class SalidaController extends Controller
         if (!$oldData) {
             Log::error("update: salida id={$id} no encontrada en {$tablaSalidas}");
             return response()->json(['error' => 'Salida no encontrada'], 404);
+        }
+
+        $central = !empty($oldData->salida_id) ? Salida::find($oldData->salida_id) : null;
+        if (!$central) {
+            $central = Salida::where('proyecto_id', $proyecto->id)
+                ->where('n_acta', $oldData->n_acta)
+                ->first();
+        }
+        if (!$central) {
+            try {
+                $central = $servicio->crearCabecera(
+                    $proyecto,
+                    (array) $oldData,
+                    $oldData->persona_id ?? null,
+                    Auth::id()
+                );
+            } catch (\InvalidArgumentException $e) {
+                return response()->json([
+                    'success' => false,
+                    'errors' => ['n_acta' => [$e->getMessage()]],
+                ], 422);
+            }
+        }
+
+        $nActaSolicitada = trim((string) $request->input('n_acta', $central->n_acta));
+        if ($nActaSolicitada !== $central->n_acta) {
+            $conflictoSalida = Salida::where('proyecto_id', $proyecto->id)
+                ->where('n_acta', $nActaSolicitada)
+                ->where('id', '!=', $central->id)
+                ->exists();
+            $conflictoActa = \App\Models\Acta::where('proyecto_id', $proyecto->id)
+                ->where('n_acta', $nActaSolicitada)
+                ->where(function ($query) use ($central) {
+                    $query->whereNull('salida_id')
+                        ->orWhere('salida_id', '!=', $central->id);
+                })
+                ->exists();
+
+            $actaActual = \App\Models\Acta::where('salida_id', $central->id)
+                ->where('n_acta', $central->n_acta)
+                ->first();
+
+            try {
+                $conflictoNumero = $servicio->numeroOcupado(
+                    $proyecto->id,
+                    $nActaSolicitada,
+                    $actaActual?->id
+                );
+            } catch (\InvalidArgumentException $e) {
+                return response()->json([
+                    'success' => false,
+                    'errors' => ['n_acta' => [$e->getMessage()]],
+                ], 422);
+            }
+
+            if ($conflictoSalida || $conflictoActa || $conflictoNumero) {
+                return response()->json([
+                    'success' => false,
+                    'errors' => ['n_acta' => ['Ya existe un acta con ese numero en este proyecto.']],
+                ], 422);
+            }
         }
 
         /*
@@ -290,9 +406,12 @@ class SalidaController extends Controller
             DB::beginTransaction();
             try {
                 DB::table($tablaSalidas)->where('id', $id)->update([
+                    'salida_id' => $central->id,
                     'estado' => $request->input('estado'),
                     'updated_at' => now(),
                 ]);
+
+                $central->update(['estado' => $request->input('estado')]);
 
                 $newData = DB::table($tablaSalidas)->where('id', $id)->first();
 
@@ -339,6 +458,8 @@ class SalidaController extends Controller
         $rules = [
             'n_acta'         => 'required|string|max:50',
             'nombre'         => 'required|string|max:100',
+            'nombres'        => 'nullable|string|max:100',
+            'apellidos'      => 'nullable|string|max:100',
             'lugar'          => 'required|string|max:100',
             'distrito'       => 'required|string|max:100',
             'fecha'          => 'required|date',
@@ -362,6 +483,8 @@ class SalidaController extends Controller
             $newProductoCode = $request->input('producto_code') ?: $request->input('producto') ?: null;
             $newCantidad = (float)$request->input('cantidad', 0);
             $newNombre = $request->input('nombre');
+            $newNombres = trim((string) $request->input('nombres', ''));
+            $newApellidos = trim((string) $request->input('apellidos', ''));
             $newLugar = $request->input('lugar');
             $newDistrito = $request->input('distrito');
             $newFecha = $request->input('fecha');
@@ -386,6 +509,7 @@ class SalidaController extends Controller
             }
 
             $updateData = [
+                'salida_id' => $central->id,
                 'n_acta' => $newNActa,
                 'persona_id' => $newPersonaId,
                 'nombre' => $newNombre,
@@ -398,6 +522,8 @@ class SalidaController extends Controller
 
             if (Schema::hasColumn($tablaSalidas, 'producto_code')) $updateData['producto_code'] = $newProductoCode;
             if (Schema::hasColumn($tablaSalidas, 'producto_label')) $updateData['producto_label'] = $newProductoLabel;
+            if (Schema::hasColumn($tablaSalidas, 'nombres') && $request->exists('nombres')) $updateData['nombres'] = $newNombres ?: null;
+            if (Schema::hasColumn($tablaSalidas, 'apellidos') && $request->exists('apellidos')) $updateData['apellidos'] = $newApellidos ?: null;
             if (Schema::hasColumn($tablaSalidas, 'um')) $updateData['um'] = $newUm;
             if (Schema::hasColumn($tablaSalidas, 'producto') && empty($updateData['producto_code'])) {
                 $updateData['producto'] = $request->input('producto') ?: $newProductoCode;
@@ -457,6 +583,25 @@ class SalidaController extends Controller
                         Log::debug("update: descontado stock producto nuevo codigo={$newProductoCode}", ['cantidad' => $newCantidad]);
                     }
                 }
+            }
+
+            $servicio->actualizarCabecera($central, [
+                'n_acta' => $newNActa,
+                'nombre_encargado' => $request->input('nombre_encargado'),
+                'nombre' => $newNombre,
+                'nombres' => $newNombres,
+                'apellidos' => $newApellidos,
+                'dni' => $request->input('dni'),
+                'lugar' => $newLugar,
+                'distrito' => $newDistrito,
+                'fecha' => $newFecha,
+                'hora' => $request->input('hora'),
+                'tipo_uso' => $request->input('tipo_uso'),
+            ], $newPersonaId);
+
+            $acta = $servicio->sincronizarActa($central);
+            if (! $acta && ! \App\Models\Acta::where('proyecto_id', $proyecto->id)->where('n_acta', $newNActa)->exists()) {
+                $servicio->crearActa($central, $servicio->itemsDeSalida($central)->all());
             }
 
             $newData = DB::table($tablaSalidas)->where('id', $id)->first();
@@ -533,8 +678,18 @@ class SalidaController extends Controller
                 ->whereIn('id', $ids)
                 ->update(['estado' => 'aceptado', 'updated_at' => now()]);
 
+            $filas = DB::table($tablaSalidas)->whereIn('id', $ids)->get();
+            $salidaIds = $filas->pluck('salida_id')->filter()->unique()->values();
+
+            if ($salidaIds->isNotEmpty()) {
+                Salida::whereIn('id', $salidaIds)->update([
+                    'estado' => 'aceptado',
+                    'updated_at' => now(),
+                ]);
+            }
+
             // Opcional: obtener filas actualizadas para respuesta
-            $newData = DB::table($tablaSalidas)->whereIn('id', $ids)->get();
+            $newData = $filas;
 
             // Activity log (opcional)
             try {
@@ -578,6 +733,12 @@ class SalidaController extends Controller
             return response()->json(['error' => 'Salida no encontrada'], 404);
         }
 
+        $servicio = app(SalidaActaService::class);
+        $central = !empty($salida->salida_id) ? Salida::find($salida->salida_id) : null;
+        $central = $central ?: Salida::where('proyecto_id', $proyecto->id)
+            ->where('n_acta', $salida->n_acta)
+            ->first();
+
         DB::beginTransaction();
         try {
             $codigo = $salida->producto_code ?? ($salida->producto ?? null);
@@ -615,6 +776,16 @@ class SalidaController extends Controller
             }
 
             DB::table($tablaSalidas)->where('id', $id)->delete();
+
+            if ($central) {
+                $quedanFilas = DB::table($tablaSalidas)->where('salida_id', $central->id)->exists();
+
+                if ($quedanFilas) {
+                    $servicio->sincronizarActa($central);
+                } else {
+                    $servicio->marcarAnulada($central, 'Salida eliminada');
+                }
+            }
 
             try {
                 ActivityLog::create([

@@ -19,9 +19,17 @@ Route::middleware('auth')->group(function () {
         ->whereNumber('proyecto')
         ->name('proyectos.actas.index');
 
+    Route::get('/proyectos/{proyecto}/actas/panel', [ActaController::class, 'panel'])
+        ->whereNumber('proyecto')
+        ->name('proyectos.actas.panel');
+
     Route::post('/proyectos/{proyecto}/actas', [ActaController::class, 'store'])
         ->whereNumber('proyecto')
         ->name('proyectos.actas.store');
+
+    Route::patch('/proyectos/{proyecto}/actas/{acta}/desvincular', [ActaController::class, 'desvincular'])
+        ->whereNumber(['proyecto', 'acta'])
+        ->name('proyectos.actas.desvincular');
 
     Route::get('/proyectos/{proyecto}/actas/{acta}/imprimir', [ActaController::class, 'imprimir'])
         ->whereNumber(['proyecto', 'acta'])

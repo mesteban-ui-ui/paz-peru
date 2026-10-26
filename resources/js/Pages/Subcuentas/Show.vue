@@ -35,9 +35,11 @@ const movimientosOrdenBase = computed(() => {
     });
 });
 
+const aCentavos = (v) => Math.round(Number(v ?? 0) * 100);
+
 const movimientosCalculados = computed(() => {
     let lista = [];
-    let saldo = Number(props.subcuenta.saldo_inicial ?? 0);
+    let saldoCentavos = aCentavos(props.subcuenta.saldo_inicial);
 
     lista.push({
         id: "saldo-inicial",
@@ -47,21 +49,18 @@ const movimientosCalculados = computed(() => {
         descripcion: "Saldo Inicial",
         deudor: 0,
         acreedor: 0,
-        saldo,
+        saldo: saldoCentavos / 100,
     });
 
     movimientosOrdenBase.value.forEach((m, i) => {
-        const d = Number(m.deudor ?? 0);
-        const a = Number(m.acreedor ?? 0);
-
-        saldo = saldo + d - a;
+        saldoCentavos += aCentavos(m.deudor) - aCentavos(m.acreedor);
 
         lista.push({
             ...m,
             numero_fondo: i + 1,
             numero_principal: m.numero,
             fecha: formatoFecha(m.fecha_operacion),
-            saldo,
+            saldo: saldoCentavos / 100,
         });
     });
 
@@ -96,6 +95,12 @@ const movimientosOrdenados = computed(() => {
 });
 
 const saldoActual = computed(() => {
+    // 👉 El backend (SaldosService) es la fuente de verdad: mismo cálculo que
+    //    la columna "Saldo Actual" del listado de fondos.
+    if (props.subcuenta?.saldo_actual !== null && props.subcuenta?.saldo_actual !== undefined) {
+        return Number(props.subcuenta.saldo_actual);
+    }
+
     const lista = movimientosCalculados.value;
     return lista.length ? lista[lista.length - 1].saldo : 0;
 });

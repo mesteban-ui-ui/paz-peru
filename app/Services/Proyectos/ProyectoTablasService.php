@@ -141,10 +141,13 @@ class ProyectoTablasService
 
         self::createIfMissing($tabla, function (Blueprint $table) {
             $table->id();
+            $table->unsignedBigInteger('salida_id')->nullable()->index();
             $table->string('n_acta')->index();
             $table->string('nombre_encargado', 100);
             $table->unsignedBigInteger('persona_id')->nullable()->index();
             $table->string('nombre')->nullable();
+            $table->string('nombres')->nullable();
+            $table->string('apellidos')->nullable();
             $table->string('lugar')->nullable();
             $table->string('distrito')->nullable();
             $table->date('fecha')->nullable();
@@ -159,7 +162,17 @@ class ProyectoTablasService
             $table->string('estado', 50)->default('pendiente')->index();
             $table->timestamps();
             $table->index(['producto_code', 'fecha']);
+
+            if (Schema::hasTable('salidas')) {
+                $table->foreign('salida_id')->references('id')->on('salidas')->restrictOnDelete();
+            }
         });
+
+        if (Schema::hasTable($tabla) && ! Schema::hasColumn($tabla, 'salida_id')) {
+            Schema::table($tabla, function (Blueprint $table) {
+                $table->unsignedBigInteger('salida_id')->nullable()->index();
+            });
+        }
 
         if (Schema::hasTable($tabla) && ! Schema::hasColumn($tabla, 'hora')) {
             Schema::table($tabla, function (Blueprint $table) {
@@ -176,6 +189,18 @@ class ProyectoTablasService
         if (Schema::hasTable($tabla) && ! Schema::hasColumn($tabla, 'tipo_uso')) {
             Schema::table($tabla, function (Blueprint $table) {
                 $table->string('tipo_uso', 30)->nullable();
+            });
+        }
+
+        if (Schema::hasTable($tabla) && ! Schema::hasColumn($tabla, 'nombres')) {
+            Schema::table($tabla, function (Blueprint $table) {
+                $table->string('nombres')->nullable();
+            });
+        }
+
+        if (Schema::hasTable($tabla) && ! Schema::hasColumn($tabla, 'apellidos')) {
+            Schema::table($tabla, function (Blueprint $table) {
+                $table->string('apellidos')->nullable();
             });
         }
     }

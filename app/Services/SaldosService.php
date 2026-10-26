@@ -9,10 +9,14 @@ use Illuminate\Support\Facades\DB;
 /**
  * Único lugar donde se calculan saldos de Cuentas y Subcuentas.
  *
- * Reglas (ver SPEC.md, sección "Reglas de arquitectura"):
+ * Reglas de arquitectura:
  *  - El dinero se calcula en CENTAVOS ENTEROS (nunca con floats acumulados).
  *  - Orden contable de una cuenta: numero ASC, id ASC.
- *  - Orden de una subcuenta: id ASC.
+ *  - Orden de una subcuenta: numero ASC, id ASC.
+ *  - La fuente de verdad es SIEMPRE la tabla `movimientos` (el libro contable).
+ *    La tabla `subcuentas_movimientos` es un espejo legacy: incompleto y con
+ *    una fila "Saldo inicial" que duplicaba el saldo inicial. No se usa para
+ *    calcular saldos.
  *  - Se recorre una sola vez y solo se escriben las filas cuyo saldo cambió.
  *  - Las firmas públicas se mantienen igual que antes: no hay que tocar controladores.
  */
@@ -67,6 +71,11 @@ class SaldosService
 
     /**
      * Recalcula los saldos de una subcuenta y actualiza subcuentas.saldo_actual.
+     *
+     * 👉 Fuente de verdad: la tabla `movimientos` (el libro contable).
+     *    La antigua tabla espejo `subcuentas_movimientos` queda fuera del
+     *    cálculo: estaba incompleta (solo una parte de los asientos) y
+     *    arrastraba una fila "Saldo inicial" que duplicaba el saldo inicial.
      */
     public static function recalcularSubcuenta($subcuentaId): float
     {
@@ -79,19 +88,14 @@ class SaldosService
 
             $saldo = self::aCentavos($subcuenta->saldo_inicial);
 
-            $filas = DB::table('subcuentas_movimientos')
+            $filas = DB::table('movimientos')
                 ->where('subcuenta_id', $subcuentaId)
+                ->orderBy('numero')
                 ->orderBy('id')
-                ->get(['id', 'deudor', 'acreedor', 'saldo']);
+                ->get(['id', 'deudor', 'acreedor']);
 
             foreach ($filas as $fila) {
                 $saldo += self::aCentavos($fila->deudor) - self::aCentavos($fila->acreedor);
-
-                if (self::aCentavos($fila->saldo) !== $saldo) {
-                    DB::table('subcuentas_movimientos')
-                        ->where('id', $fila->id)
-                        ->update(['saldo' => self::formatear($saldo)]);
-                }
             }
 
             DB::table('subcuentas')
@@ -103,6 +107,75 @@ class SaldosService
 
             return $saldo / 100;
         }, 3);
+    }
+
+    /**
+     * Saldo actual de UNA subcuenta SIN modificar la BD.
+     *
+     * 👉 saldo = saldo_inicial + SUM(deudor) - SUM(acreedor)
+     *    sobre los asientos de `movimientos` que apuntan a esa subcuenta.
+     *
+     * Es la MISMA fórmula que usa el detalle del fondo, de modo que la
+     * columna "Saldo Actual" del listado y el detalle nunca discrepan.
+     */
+    public static function obtenerSaldoActualSubcuenta($subcuentaId): float
+    {
+        $saldoInicial = DB::table('subcuentas')
+            ->where('id', $subcuentaId)
+            ->value('saldo_inicial');
+
+        if ($saldoInicial === null) {
+            return 0.0;
+        }
+
+        $totales = DB::table('movimientos')
+            ->where('subcuenta_id', $subcuentaId)
+            ->selectRaw('COALESCE(SUM(deudor), 0) AS total_deudor, COALESCE(SUM(acreedor), 0) AS total_acreedor')
+            ->first();
+
+        $centavos = self::aCentavos($saldoInicial)
+            + self::aCentavos($totales->total_deudor)
+            - self::aCentavos($totales->total_acreedor);
+
+        return $centavos / 100;
+    }
+
+    /**
+     * Saldo actual de VARIAS subcuentas con solo 2 consultas.
+     * Devuelve [subcuenta_id => saldo].
+     */
+    public static function obtenerSaldosSubcuentasPorLote(array $subcuentaIds): array
+    {
+        $subcuentaIds = array_values(array_unique(array_map('intval', $subcuentaIds)));
+
+        if ($subcuentaIds === []) {
+            return [];
+        }
+
+        $iniciales = DB::table('subcuentas')
+            ->whereIn('id', $subcuentaIds)
+            ->pluck('saldo_inicial', 'id');
+
+        $totales = DB::table('movimientos')
+            ->whereIn('subcuenta_id', $subcuentaIds)
+            ->selectRaw('subcuenta_id, COALESCE(SUM(deudor), 0) AS total_deudor, COALESCE(SUM(acreedor), 0) AS total_acreedor')
+            ->groupBy('subcuenta_id')
+            ->get()
+            ->keyBy('subcuenta_id');
+
+        $saldos = [];
+
+        foreach ($iniciales as $subcuentaId => $saldoInicial) {
+            $fila = $totales->get($subcuentaId);
+
+            $centavos = self::aCentavos($saldoInicial)
+                + ($fila ? self::aCentavos($fila->total_deudor) : 0)
+                - ($fila ? self::aCentavos($fila->total_acreedor) : 0);
+
+            $saldos[$subcuentaId] = $centavos / 100;
+        }
+
+        return $saldos;
     }
 
     /**

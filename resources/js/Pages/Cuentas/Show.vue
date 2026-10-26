@@ -214,6 +214,21 @@
                             </span>
                         </div>
 
+                        <div>
+                            <span class="text-gray-600 dark:text-gray-400">Saldo inicial: </span>
+                            <span class="font-semibold">
+                                S/ {{ formatoDinero(cuenta.saldo_inicial) }}
+                            </span>
+                        </div>
+
+                        <div>
+                            <span class="text-gray-600 dark:text-gray-400">Saldo final: </span>
+                            <span class="font-semibold"
+                                :class="cuenta.saldo_actual >= 0 ? 'text-green-600' : 'text-red-600'">
+                                S/ {{ formatoDinero(cuenta.saldo_actual) }}
+                            </span>
+                        </div>
+
                         <!-- BOTÓN A LA DERECHA -->
                         <div class="ml-auto">
                             <button @click="ordenAscendente = !ordenAscendente" class="px-4 py-1.5 rounded-md 
@@ -228,6 +243,16 @@
                         </div>
 
                     </div>
+
+                    <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                        <template v-if="tieneFiltros">
+                            La diferencia y los totales corresponden solo a los movimientos filtrados.
+                            El saldo inicial y el saldo final son los de toda la cuenta.
+                        </template>
+                        <template v-else>
+                            Saldo inicial + diferencia (débitos − créditos) = saldo final.
+                        </template>
+                    </p>
                 </div>
 
             </div>
@@ -479,7 +504,9 @@
                                 <th class="py-2 pr-4 text-center">Movimientos</th>
                                 <th class="py-2 pr-4 text-right">Débitos</th>
                                 <th class="py-2 pr-4 text-right">Créditos</th>
-                                <th class="py-2 text-right">Neto</th>
+                                <th class="py-2 pr-4 text-right">Neto</th>
+                                <th class="py-2 pr-4 text-right">Saldo inicial</th>
+                                <th class="py-2 text-right">Saldo final</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -502,9 +529,16 @@
                                 <td class="py-2 pr-4 text-right text-red-600 font-medium whitespace-nowrap">
                                     S/ {{ formatoDinero(r.acreedor) }}
                                 </td>
-                                <td class="py-2 text-right font-bold whitespace-nowrap"
+                                <td class="py-2 pr-4 text-right font-bold whitespace-nowrap"
                                     :class="r.neto >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'">
                                     S/ {{ formatoDinero(r.neto) }}
+                                </td>
+                                <td class="py-2 pr-4 text-right text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                                    S/ {{ formatoDinero(r.saldoInicial) }}
+                                </td>
+                                <td class="py-2 text-right font-bold whitespace-nowrap"
+                                    :class="r.saldoFinal >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'">
+                                    S/ {{ formatoDinero(r.saldoFinal) }}
                                 </td>
                             </tr>
                         </tbody>
@@ -518,13 +552,28 @@
                                 <td class="py-2 pr-4 text-right text-red-600 whitespace-nowrap">
                                     S/ {{ formatoDinero(resumenMovimientos.totalAcreedor) }}
                                 </td>
-                                <td class="py-2 text-right whitespace-nowrap"
+                                <td class="py-2 pr-4 text-right whitespace-nowrap"
                                     :class="resumenMovimientos.diferencia >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'">
                                     S/ {{ formatoDinero(resumenMovimientos.diferencia) }}
+                                </td>
+                                <td class="py-2 pr-4 text-right text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                                    S/ {{ formatoDinero(totalesResumenPorFondo.saldoInicial) }}
+                                </td>
+                                <td class="py-2 text-right font-bold whitespace-nowrap"
+                                    :class="totalesResumenPorFondo.saldoFinal >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'">
+                                    S/ {{ formatoDinero(totalesResumenPorFondo.saldoFinal) }}
                                 </td>
                             </tr>
                         </tfoot>
                     </table>
+
+                    <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                        Saldo final del fondo = saldo inicial del fondo + neto de los movimientos filtrados.
+                        Sin filtros, coincide con el "Saldo Actual" del fondo.
+                        El total de la columna suma solo los fondos del cuadro: no incluye el saldo inicial
+                        de la cuenta (S/ {{ formatoDinero(cuenta.saldo_inicial) }}), por eso no se compara
+                        con el saldo final de la cuenta.
+                    </p>
                 </div>
             </div>
         </div>
@@ -703,8 +752,52 @@ const resumenPorFondo = computed(() => {
     });
 
     return [...grupos.values()]
-        .map(g => ({ ...g, neto: g.deudor - g.acreedor }))
+        .map(g => {
+            const neto = g.deudor - g.acreedor;
+            // 👉 El saldo inicial del fondo es un dato de apertura: el "Saldo final"
+            //    es ese saldo inicial + el neto de los movimientos filtrados.
+            const saldoInicial = g.id ? Number(fondosPorId.value[g.id]?.saldo_inicial ?? 0) : 0;
+
+            return {
+                ...g,
+                neto,
+                saldoInicial,
+                saldoFinal: saldoInicial + neto,
+            };
+        })
         .sort((a, b) => b.neto - a.neto);
+});
+
+// Totales del cuadro "Resumen por fondo"
+const totalesResumenPorFondo = computed(() => {
+    const filas = resumenPorFondo.value;
+
+    return {
+        saldoInicial: filas.reduce((s, r) => s + r.saldoInicial, 0),
+        saldoFinal: filas.reduce((s, r) => s + r.saldoFinal, 0),
+    };
+});
+
+// Saldo inicial de cada fondo de la cuenta (viene del backend)
+const fondosPorId = computed(() => {
+    const mapa = {};
+
+    (props.fondos || []).forEach(f => {
+        mapa[f.id] = f;
+    });
+
+    return mapa;
+});
+
+// ¿Hay filtros aplicados? (cambia el pie de explicación de los totales)
+const tieneFiltros = computed(() => {
+    return Boolean(
+        filtroFechaDesde.value ||
+        filtroFechaHasta.value ||
+        filtroDescripcion.value.trim() ||
+        filtroFondo.value ||
+        filtroSoloPendientes.value
+    );
 });
 
 // RECALCULAR SALDOS

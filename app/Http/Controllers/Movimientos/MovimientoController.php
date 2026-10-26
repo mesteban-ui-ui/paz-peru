@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\Movimiento;
-use App\Models\SubcuentaMovimiento;
 use App\Services\SaldosService;
 use App\Models\CuentaGeneral;
 use Inertia\Inertia;
@@ -173,15 +172,11 @@ class MovimientoController extends Controller
             }
 
             // 4. Manejar subcuentas
+            // 👉 El libro contable (`movimientos`) es la única fuente de verdad.
+            //    No se escribe en la tabla espejo `subcuentas_movimientos`:
+            //    quedaba desincronizada y su mantenimiento por
+            //    (fecha, descripcion) podia borrar el asiento equivocado.
             if (!empty($request->subcuenta_id)) {
-                SubcuentaMovimiento::create([
-                    'subcuenta_id' => $request->subcuenta_id,
-                    'fecha'        => $request->fecha_operacion,
-                    'descripcion'  => $request->descripcion,
-                    'deudor'       => $deudor,
-                    'acreedor'     => $acreedor,
-                    'saldo'        => 0,
-                ]);
                 SaldosService::recalcularSubcuenta($request->subcuenta_id);
             }
 
@@ -271,24 +266,11 @@ class MovimientoController extends Controller
             $mov->update($data);
 
             // 3. Manejar cambios en subcuenta
+            // 👉 Solo hay que recalcular saldos: el libro contable ya guarda
+            //    el subcuenta_id correcto en el movimiento.
             if ($subcuentaAnteriorId != $nuevaSubcuentaId) {
                 if ($subcuentaAnteriorId) {
-                    SubcuentaMovimiento::where('subcuenta_id', $subcuentaAnteriorId)
-                        ->where('fecha', $mov->fecha_operacion)
-                        ->where('descripcion', $mov->descripcion)
-                        ->delete();
                     SaldosService::recalcularSubcuenta($subcuentaAnteriorId);
-                }
-
-                if ($nuevaSubcuentaId) {
-                    SubcuentaMovimiento::create([
-                        'subcuenta_id' => $nuevaSubcuentaId,
-                        'fecha'        => $mov->fecha_operacion,
-                        'descripcion'  => $mov->descripcion,
-                        'deudor'       => $mov->deudor,
-                        'acreedor'     => $mov->acreedor,
-                        'saldo'        => 0,
-                    ]);
                 }
             }
 
@@ -350,10 +332,6 @@ class MovimientoController extends Controller
 
             // Manejar subcuenta
             if ($subcuentaId) {
-                SubcuentaMovimiento::where('subcuenta_id', $subcuentaId)
-                    ->where('fecha', $mov->fecha_operacion)
-                    ->where('descripcion', $mov->descripcion)
-                    ->delete();
                 SaldosService::recalcularSubcuenta($subcuentaId);
             }
 
@@ -473,14 +451,6 @@ class MovimientoController extends Controller
 
             // Manejar subcuenta
             if ($movimientoSaldante->subcuenta_id) {
-                SubcuentaMovimiento::create([
-                    'subcuenta_id' => $movimientoSaldante->subcuenta_id,
-                    'fecha'        => $movimientoSaldante->fecha_operacion,
-                    'descripcion'  => $movimientoSaldante->descripcion,
-                    'deudor'       => $movimientoSaldante->deudor,
-                    'acreedor'     => $movimientoSaldante->acreedor,
-                    'saldo'        => 0,
-                ]);
                 SaldosService::recalcularSubcuenta($movimientoSaldante->subcuenta_id);
             }
 

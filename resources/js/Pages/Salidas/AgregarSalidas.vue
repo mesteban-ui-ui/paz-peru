@@ -1,6 +1,6 @@
 <script setup>
 import { ref, reactive, computed, watch, nextTick, onMounted, defineProps } from 'vue';
-import { usePage } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -9,10 +9,18 @@ import { useActasSalidas } from '@/Composables/useActaSalidaPdf.js';
 const props = defineProps({ proyecto: Object, user: Object });
 const user = usePage().props.auth?.user || null;
 
-const { actaPdf2_downloadPdfFile } = useActasSalidas();
+const { actaPdf2_downloadPdfFile, actaPdf2_openPdfFile } = useActasSalidas();
 
 const generarPdf = async () => {
   await actaPdf2_downloadPdfFile(form, draft, codigoGenerado, props);
+};
+
+const fechaLocalISO = () => {
+  const d = new Date();
+  const anio = d.getFullYear();
+  const mes = String(d.getMonth() + 1).padStart(2, '0');
+  const dia = String(d.getDate()).padStart(2, '0');
+  return `${anio}-${mes}-${dia}`;
 };
 
 /* ---------- Estado ---------- */
@@ -21,11 +29,12 @@ const form = reactive({
   codigo2: String(new Date().getFullYear()),
   persona_id: null,
   nombre_encargado: '',
-  nombre: '',
+  nombres: '',
+  apellidos: '',
   dni: '',
   lugar: '',
   distrito: '',
-  fecha: new Date().toISOString().slice(0, 10),
+  fecha: fechaLocalISO(),
   hora: '',
   tipo_uso: '',
   producto_code: '',
@@ -245,8 +254,15 @@ const fetchInventory = async (query = '') => {
 
 
 /* ---------- Personas predictivo ---------- */
+const separarNombrePersona = (nombre = '') => {
+  const partes = String(nombre).trim().split(/\s+/).filter(Boolean);
+  if (partes.length <= 1) return { nombres: partes[0] || '', apellidos: '' };
+  if (partes.length === 2) return { nombres: partes[0], apellidos: partes[1] };
+  return { nombres: partes.slice(0, -2).join(' '), apellidos: partes.slice(-2).join(' ') };
+};
+
 const personasFiltradas = computed(() => {
-  const q = String(form.nombre || '').toLowerCase().trim();
+  const q = `${form.nombres || ''} ${form.apellidos || ''}`.toLowerCase().trim();
   if (!q) return personas.value.slice(0, 12);
   return personas.value.filter(p =>
     ((p.nombre || '') + ' ' + (p.distrito || '') + ' ' + (p.lugar || '')).toLowerCase().includes(q)
@@ -254,15 +270,17 @@ const personasFiltradas = computed(() => {
 });
 
 const onPersonaInput = (e) => {
-  form.nombre = e?.target?.value ?? form.nombre;
+  form.nombres = e?.target?.value ?? form.nombres;
   form.persona_id = null;
-  mostrarPersonas.value = String(form.nombre || '').trim().length > 0;
+  mostrarPersonas.value = String(form.nombres || '').trim().length > 0;
 };
 
 const seleccionarPersona = (p) => {
   if (!p) return;
+  const { nombres, apellidos } = separarNombrePersona(p.nombre);
   form.persona_id = p.id ?? null;
-  form.nombre = p.nombre || '';
+  form.nombres = nombres;
+  form.apellidos = apellidos;
   form.lugar = p.lugar || '';
   form.distrito = p.distrito || '';
   mostrarPersonas.value = false;
@@ -422,27 +440,33 @@ const showValidationErrors = (errs) => {
 
 const validarBorrador = () => {
   if (!draft.value.length) { Swal.fire('Borrador vacío', 'Agrega al menos un item antes de finalizar.', 'warning'); return false; }
-  if (!form.nombre || !form.lugar || !form.distrito) { Swal.fire('Falta información', 'Completa nombre, lugar y distrito.', 'warning'); return false; }
+  if (!form.nombres || !form.apellidos || !form.lugar || !form.distrito) { Swal.fire('Falta información', 'Completa nombres, apellidos, lugar y distrito.', 'warning'); return false; }
   return true;
 };
 
-const buildSalidaRecords = () => draft.value.map(it => ({
-  n_acta: codigoGenerado.value,
-  nombre_encargado: form.nombre_encargado || user?.name || null,
-  persona_id: form.persona_id ?? null,
-  nombre: form.nombre,
-  lugar: form.lugar,
-  distrito: form.distrito,
-  fecha: form.fecha,
-  hora: form.hora || null,
-  dni: form.dni || null,
-  tipo_uso: form.tipo_uso || null,
-  producto_code: it.producto_code,
-  producto: it.producto,
-  producto_label: it.producto_label || it.producto,
-  um: it.um,
-  cantidad: it.cantidad
-}));
+const buildSalidaRecords = () => {
+  const nombreCompleto = `${form.nombres || ''} ${form.apellidos || ''}`.trim();
+
+  return draft.value.map(it => ({
+    n_acta: codigoGenerado.value,
+    nombre_encargado: form.nombre_encargado || user?.name || null,
+    persona_id: form.persona_id ?? null,
+    nombre: nombreCompleto,
+    nombres: form.nombres,
+    apellidos: form.apellidos,
+    lugar: form.lugar,
+    distrito: form.distrito,
+    fecha: form.fecha,
+    hora: form.hora || null,
+    dni: form.dni || null,
+    tipo_uso: form.tipo_uso || null,
+    producto_code: it.producto_code,
+    producto: it.producto,
+    producto_label: it.producto_label || it.producto,
+    um: it.um,
+    cantidad: it.cantidad
+  }));
+};
 
 const guardarSalida = async () => {
   const records = buildSalidaRecords();
@@ -452,13 +476,14 @@ const guardarSalida = async () => {
 const resetFormulario = () => {
   draft.value = [];
   form.persona_id = null;
-  form.nombre = '';
+  form.nombres = '';
+  form.apellidos = '';
   form.dni = '';
   form.hora = '';
   form.lugar = '';
   form.distrito = '';
   form.tipo_uso = '';
-  form.fecha = new Date().toISOString().slice(0, 10);
+  form.fecha = fechaLocalISO();
   resetProductFields();
   incrementCombinedCode2(1);
 };
@@ -555,6 +580,7 @@ const incrementCombinedCode2 = (delta = 1) => {
 /* ---------- Actas guardadas del proyecto (reimprimir) ---------- */
 const actasGuardadas = ref([]);
 const actasCargando = ref(false);
+const filtroActas = ref('');
 
 const fetchActasGuardadas = async () => {
   actasCargando.value = true;
@@ -569,23 +595,64 @@ const fetchActasGuardadas = async () => {
   }
 };
 
+const actasFiltradas = computed(() => {
+  const q = String(filtroActas.value || '').trim().toLowerCase();
+  if (!q) return actasGuardadas.value;
+
+  return actasGuardadas.value.filter((a) => {
+    const fecha = String(a.fecha || '');
+    const [anio, mes, dia] = fecha.split('-');
+    const fechaDMA = dia && mes && anio ? `${dia}/${mes}/${anio}` : '';
+    const fechaDMA2 = dia && mes && anio ? `${dia}-${mes}-${anio}` : '';
+    const hay = `${a.n_acta || ''} ${fecha} ${fechaDMA} ${fechaDMA2} ${a.created_at || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
+});
+
+const formatFechaCreacion = (value) => {
+  if (!value) return '';
+  const raw = String(value);
+  const iso = raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z';
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return raw.slice(0, 10);
+  return fecha.toLocaleString('es-PE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
+const actaFormData = (acta) => ({
+  nombre: acta.nombre || '',
+  nombres: acta.nombres || acta.nombre || '',
+  apellidos: acta.apellidos || '',
+  dni: acta.dni || '',
+  lugar: acta.lugar || '',
+  distrito: acta.distrito || '',
+  fecha: acta.fecha || '',
+  hora: acta.hora || '',
+  tipo_uso: acta.tipo_uso || '',
+});
+
 const reimprimirActa = async (acta) => {
   if (acta?.url_imprimir) {
     window.open(acta.url_imprimir, '_blank');
     return;
   }
 
-  const formActa = {
-    nombre: acta.nombre || '',
-    dni: acta.dni || '',
-    lugar: acta.lugar || '',
-    distrito: acta.distrito || '',
-    fecha: acta.fecha || '',
-    hora: acta.hora || '',
-    tipo_uso: acta.tipo_uso || '',
-  };
+  await actaPdf2_downloadPdfFile(actaFormData(acta), { value: acta.items || [] }, { value: acta.n_acta }, props);
+};
 
-  await actaPdf2_downloadPdfFile(formActa, { value: acta.items || [] }, { value: acta.n_acta }, props);
+const verActa = async (acta) => {
+  if (acta?.url_imprimir) {
+    window.open(acta.url_imprimir, '_blank');
+    return;
+  }
+
+  await actaPdf2_openPdfFile(actaFormData(acta), { value: acta.items || [] }, { value: acta.n_acta }, props);
 };
 
 onMounted(() => {
@@ -609,9 +676,6 @@ const selectInventoryProduct = (p) => {
   form.um = normalized.um || form.um;
   form.stock_actual = normalized.stock ?? null;
   productoEncontrado.value = normalized;
-  if (normalized.fecha) {
-    form.fecha = normalized.fecha;
-  }
   showInventoryModal.value = false;
   nextTick(() => { const el = document.querySelector('#producto_code'); if (el) el.focus(); });
 };
@@ -779,13 +843,13 @@ const mostrarInfoStock = computed(() => {
           <!-- Persona (predictivo) -->
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="block font-semibold mb-1 text-gray-700 dark:text-gray-200">Nombre / Persona</label>
+              <label class="block font-semibold mb-1 text-gray-700 dark:text-gray-200">Nombres</label>
 
               <div class="relative">
                 <div class="flex gap-2">
-                  <input id="persona_nombre" v-model="form.nombre" @input="onPersonaInput"
-                    @focus="mostrarPersonas = String(form.nombre || '').trim().length > 0" @blur="scheduleHidePersonas"
-                    placeholder="Escribe nombre de persona..."
+                  <input id="persona_nombre" v-model="form.nombres" @input="onPersonaInput"
+                    @focus="mostrarPersonas = String(form.nombres || '').trim().length > 0" @blur="scheduleHidePersonas"
+                    placeholder="Escribe nombres..."
                     class="w-full p-2 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 focus:outline-none"
                     autocomplete="off" />
 
@@ -806,6 +870,12 @@ const mostrarInfoStock = computed(() => {
                   </li>
                 </ul>
               </div>
+
+              <label class="block font-semibold mt-3 mb-1 text-gray-700 dark:text-gray-200">Apellidos</label>
+              <input v-model="form.apellidos" type="text" placeholder="Escribe apellidos..."
+                @input="form.persona_id = null"
+                class="w-full p-2 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 focus:outline-none"
+                autocomplete="off" />
 
               <!-- hidden persona_id (se queda vacío si es persona nueva) -->
               <input type="hidden" :value="form.persona_id" />
@@ -1049,10 +1119,21 @@ const mostrarInfoStock = computed(() => {
           <div class="bg-white dark:bg-gray-900 p-4 rounded shadow">
             <div class="flex items-center justify-between mb-2">
               <h3 class="font-bold text-gray-900 dark:text-gray-100">Actas del proyecto</h3>
-              <button @click="fetchActasGuardadas"
-                class="px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100">
-                Actualizar
-              </button>
+              <div class="flex items-center gap-1">
+                <Link :href="`/proyectos/${proyecto.id}/actas/panel`"
+                  class="px-2 py-1 text-xs rounded bg-blue-600 hover:bg-blue-700 text-white">
+                  Gestionar
+                </Link>
+                <button @click="fetchActasGuardadas"
+                  class="px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100">
+                  Actualizar
+                </button>
+              </div>
+            </div>
+
+            <div class="mb-2">
+              <input v-model="filtroActas" type="search" placeholder="Buscar por fecha o N° acta..."
+                class="w-full p-2 text-sm border rounded bg-white dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100" />
             </div>
 
             <div v-if="actasCargando" class="text-sm text-gray-500 dark:text-gray-400">Cargando…</div>
@@ -1062,21 +1143,35 @@ const mostrarInfoStock = computed(() => {
               Aún no hay actas guardadas.
             </div>
 
-            <ul v-else class="space-y-2 max-h-72 overflow-auto">
-              <li v-for="a in actasGuardadas" :key="a.id"
+            <div v-else-if="!actasFiltradas.length"
+              class="p-3 text-sm text-gray-500 dark:text-gray-400 border rounded bg-gray-50 dark:bg-gray-800">
+              No hay actas que coincidan con la búsqueda.
+            </div>
+
+            <ul v-else class="space-y-2 overflow-y-auto pr-1" style="max-height: 41rem;">
+              <li v-for="a in actasFiltradas" :key="a.id"
                 class="flex items-center justify-between gap-2 p-2 border rounded bg-gray-50 dark:bg-gray-800">
                 <div class="min-w-0">
                   <div class="font-medium text-gray-900 dark:text-gray-100 truncate">
                     {{ a.n_acta }}
                   </div>
                   <div class="text-xs text-gray-500 dark:text-gray-400 truncate">
-                    {{ a.fecha }} — {{ a.nombre }}
+                    {{ a.nombre }}
+                  </div>
+                  <div v-if="a.created_at" class="text-[11px] text-gray-400 dark:text-gray-500 truncate">
+                    Creada: {{ formatFechaCreacion(a.created_at) }}
                   </div>
                 </div>
-                <button @click="reimprimirActa(a)"
-                  class="flex-shrink-0 px-2 py-1 text-xs rounded bg-blue-600 hover:bg-blue-700 text-white">
-                  Reimprimir
-                </button>
+                <div class="flex flex-shrink-0 items-center gap-1">
+                  <button @click="verActa(a)"
+                    class="px-2 py-1 text-xs rounded bg-gray-600 hover:bg-gray-700 text-white">
+                    Ver
+                  </button>
+                  <button @click="reimprimirActa(a)"
+                    class="px-2 py-1 text-xs rounded bg-blue-600 hover:bg-blue-700 text-white">
+                    Reimprimir
+                  </button>
+                </div>
               </li>
             </ul>
           </div>

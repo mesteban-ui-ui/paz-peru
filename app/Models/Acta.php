@@ -21,11 +21,17 @@ class Acta extends Model
         'distrito',
         'tipo_uso',
         'estado',
+        'salida_id',
+        'vinculo_origen',
+        'vinculo_confirmado',
+        'motivo_anulacion',
+        'acta_canonica_id',
         'created_by',
     ];
 
     protected $casts = [
         'fecha' => 'date',
+        'vinculo_confirmado' => 'boolean',
     ];
 
     public function proyecto(): BelongsTo
@@ -36,5 +42,15 @@ class Acta extends Model
     public function items(): HasMany
     {
         return $this->hasMany(ActaItem::class)->orderBy('orden')->orderBy('id');
+    }
+
+    public function salida(): BelongsTo
+    {
+        return $this->belongsTo(Salida::class);
+    }
+
+    public function actaCanonica(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'acta_canonica_id');
     }
 }

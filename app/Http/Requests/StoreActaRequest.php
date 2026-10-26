@@ -22,6 +22,7 @@ class StoreActaRequest extends FormRequest
             'lugar'    => ['required', 'string', 'max:150'],
             'distrito' => ['required', 'string', 'max:150'],
             'tipo_uso' => ['nullable', Rule::in(array_keys(config('actas.tipos_uso')))],
+            'salida_id' => ['nullable', 'integer', 'min:1'],
 
             'items'            => ['required', 'array', 'min:1', 'max:200'],
             'items.*.producto' => ['required', 'string', 'max:255'],

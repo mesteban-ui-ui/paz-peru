@@ -13,9 +13,21 @@ export function useActasSalidas() {
             .replaceAll("'", '&#039;');
     };
 
-    const actaPdf2_generateActaHTML = ({ nActa, nombre, dni = null, lugar, distrito, fecha, hora = null, tipoUso = null, items, proyectoNombre, logoData = null }) => {
+    const actaPdf_capitalizarNombre = (valor = '') => String(valor)
+        .toLocaleLowerCase('es')
+        .replace(/(^|[\s'-])([a-záéíóúüñ])/gi, (_, separador, letra) => `${separador}${letra.toLocaleUpperCase('es')}`);
+
+    const actaPdf_capitalizarPalabras = (valor = '') => String(valor)
+        .replace(/(^|[\s'-])([a-záéíóúüñ])/gi, (_, separador, letra) => `${separador}${letra.toLocaleUpperCase('es')}`);
+
+    const actaPdf2_generateActaHTML = ({ nActa, nombre = '', nombres = '', apellidos = '', dni = null, lugar, distrito, fecha, hora = null, tipoUso = null, items, proyectoNombre, logoData = null }) => {
+        const nombreCompleto = actaPdf_capitalizarNombre([nombres || nombre, apellidos].filter(Boolean).join(' ').trim());
+        const nombresTexto = actaPdf_capitalizarNombre(nombres || nombre || '');
+        const apellidosTexto = actaPdf_capitalizarNombre(apellidos || '');
+        const lugarTexto = actaPdf_capitalizarNombre(lugar || '');
+        const distritoTexto = actaPdf_capitalizarNombre(distrito || '');
         const rows = (items || []).map((it) => {
-            const productoLabel = actaPdf_escapeHtml(it.producto_label || it.producto || it.producto_code || '—');
+            const productoLabel = actaPdf_escapeHtml(actaPdf_capitalizarPalabras(it.producto_label || it.producto || it.producto_code || '—'));
             const um = actaPdf_escapeHtml(it.um || '—');
             const qty = actaPdf_escapeHtml(Number(it.cantidad || 0));
             return `<tr>
@@ -46,9 +58,9 @@ export function useActasSalidas() {
         .sign-box{flex:1 1 44%;max-width:44%;min-width:200px;background:transparent;padding-top:36px;padding-bottom:6px;padding-left:8px;padding-right:8px;box-sizing:border-box;position:relative}
         .sign-line{width:60%;margin:0 auto 6px auto;border-top:1.25px solid #000;height:0;box-sizing:border-box}
         .sign-box .sign-meta { text-align:center !important; margin:0 0 6px 0; font-size:0.75rem; line-height:1.05; padding:0; font-weight:700; letter-spacing:0.6px; }
-        .field-row{display:flex;align-items:center;gap:12px;margin:8px 0}
-        .field-label{width:36%;min-width:100px;font-weight:600;font-size:0.86rem;text-align:left;color:#333}
-        .field-value{flex:1;min-height:20px;border-bottom:1px solid #000;box-sizing:border-box;padding:4px 6px;white-space:nowrap;overflow:hidden}
+        .field-row{display:flex;align-items:flex-end;gap:12px;margin:8px 0}
+        .field-label{width:36%;min-width:100px;font-weight:600;font-size:12px;line-height:1.35;text-align:left;color:#333}
+        .field-value{flex:0 1 auto;min-width:80px;max-width:100%;min-height:20px;border-bottom:1px solid #000;box-sizing:border-box;padding:4px 6px;font-size:12px;line-height:1.35;white-space:normal;overflow:visible;overflow-wrap:anywhere;word-break:break-word}
         .smallnote{font-size:11px;color:#666;margin-top:6px}
         tbody tr td{page-break-inside:avoid}
         @media print{body{padding:0}.paper{box-shadow:none;border:none}@page{size:A4;margin:10mm}.doc-table{font-size:10px}.doc-table th,.doc-table td{padding:4px 6px}}
@@ -63,7 +75,7 @@ export function useActasSalidas() {
         const horaTexto = actaPdf_escapeHtml(hora ? String(hora).slice(0, 5) : '.............');
         const dniTexto = dni ? `, con DNI <strong>${actaPdf_escapeHtml(dni)}</strong>` : '';
 
-        const introText = `En la localidad de <strong>${actaPdf_escapeHtml(lugar)}</strong>, distrito de <strong>${actaPdf_escapeHtml(distrito)}</strong>, siendo las <strong>${horaTexto}</strong> horas del día <strong>${fechaLarga}</strong>, se procede a la entrega y recepción de materiales/implementos al Sr (a) <strong>${actaPdf_escapeHtml(nombre)}</strong>${dniTexto}, los cuales se detallan en la siguiente relación, en el marco de las actividades del proyecto <strong>${actaPdf_escapeHtml(proyectoNombre || '')}</strong>.`;
+        const introText = `En la localidad de <strong>${actaPdf_escapeHtml(lugarTexto)}</strong>, distrito de <strong>${actaPdf_escapeHtml(distritoTexto)}</strong>, siendo las <strong>${horaTexto}</strong> horas del día <strong>${fechaLarga}</strong>, se procede a la entrega y recepción de materiales/implementos al Sr (a) <strong>${actaPdf_escapeHtml(nombreCompleto)}</strong>${dniTexto}, los cuales se detallan en la siguiente relación, en el marco de las actividades del proyecto <strong>${actaPdf_escapeHtml(proyectoNombre || '')}</strong>.`;
 
         const checksHtml = `
         <div style="font-family: Arial, sans-serif; font-size:13px; line-height:1.5; margin-top:10px; max-width:700px;">
@@ -150,8 +162,8 @@ export function useActasSalidas() {
               <div class="sign-box" id="sign-recibio-box">
                 <div class="sign-line"></div>
                 <div class="sign-meta"><strong>RECIBIÓ CONFORME</strong></div>
-                <div class="field-row"><div class="field-label">NOMBRES:</div><div class="field-value">${actaPdf_escapeHtml(nombre || '')}</div></div>
-                <div class="field-row"><div class="field-label">APELLIDOS:</div><div class="field-value"></div></div>
+                <div class="field-row"><div class="field-label">NOMBRES:</div><div class="field-value">${actaPdf_escapeHtml(nombresTexto)}</div></div>
+                <div class="field-row"><div class="field-label">APELLIDOS:</div><div class="field-value">${actaPdf_escapeHtml(apellidosTexto)}</div></div>
                 <div class="field-row"><div class="field-label">DNI:</div><div class="field-value">${actaPdf_escapeHtml(dni || '')}</div></div>
               </div>
             </div>
@@ -160,10 +172,12 @@ export function useActasSalidas() {
         </html>`;
     };
 
-    const actaPdf2_downloadPdfFile = async (form, draft, codigoGenerado, props) => {
+    const actaPdf2_downloadPdfFile = async (form, draft, codigoGenerado, props, options = {}) => {
+        const mode = options.mode === 'view' ? 'view' : 'download';
+
         // validaciones
-        if (!form.nombre || !form.lugar || !form.distrito) {
-            Swal.fire('Falta información', 'Completa nombre, lugar y distrito.', 'warning');
+        if ((!form.nombres && !form.nombre) || !form.lugar || !form.distrito) {
+            Swal.fire('Falta información', 'Completa nombres, apellidos, lugar y distrito.', 'warning');
             return;
         }
         if (!draft.value.length) {
@@ -171,10 +185,21 @@ export function useActasSalidas() {
             return;
         }
 
+        let previewWindow = null;
+        if (mode === 'view') {
+            previewWindow = window.open('', '_blank');
+            if (previewWindow) {
+                previewWindow.document.title = 'Generando PDF...';
+                previewWindow.document.body.innerHTML = '<p style="font-family:Arial,sans-serif;padding:24px">Generando PDF...</p>';
+            }
+        }
+
         const nActaValue = codigoGenerado.value || 'acta';
         const html = actaPdf2_generateActaHTML({
             nActa: nActaValue,
-            nombre: form.nombre,
+            nombre: form.nombre || '',
+            nombres: form.nombres || form.nombre || '',
+            apellidos: form.apellidos || '',
             dni: form.dni || null,
             lugar: form.lugar,
             distrito: form.distrito,
@@ -190,7 +215,7 @@ export function useActasSalidas() {
         try {
             // Mostrar loading
             Swal.fire({
-                title: 'Generando PDF...',
+                title: mode === 'view' ? 'Abriendo PDF...' : 'Generando PDF...',
                 text: 'Por favor espere',
                 allowOutsideClick: false,
                 didOpen: () => {
@@ -279,35 +304,38 @@ export function useActasSalidas() {
             // Cerrar el loading de SweetAlert2 antes de generar
             Swal.close();
 
-            await new Promise((resolve, reject) => {
-                try {
-                    window.html2pdf()
-                        .set(opt)
-                        .from(elementToPdf)
-                        .toPdf()
-                        .get('pdf')
-                        .then((pdf) => {
-                            window.html2pdf()
-                                .set(opt)
-                                .from(elementToPdf)
-                                .save(filename, () => {
-                                    resolve();
-                                });
-                        })
-                        .catch(err => reject(err));
-                } catch (err) {
-                    reject(err);
-                }
-            });
+            const pdf = await window.html2pdf()
+                .set(opt)
+                .from(elementToPdf)
+                .toPdf()
+                .get('pdf');
 
-            // Éxito
-            Swal.fire({
-                icon: 'success',
-                title: 'PDF Generado',
-                text: `El acta ${nActaValue} se ha generado correctamente`,
-                timer: 2000,
-                showConfirmButton: false
-            });
+            if (mode === 'view') {
+                const blobUrl = pdf.output('bloburl');
+
+                if (previewWindow && !previewWindow.closed) {
+                    previewWindow.location.href = blobUrl;
+                } else {
+                    const opened = window.open(blobUrl, '_blank');
+                    if (!opened) {
+                        throw new Error('El navegador bloqueó la ventana de vista previa.');
+                    }
+                }
+
+                setTimeout(() => {
+                    try { URL.revokeObjectURL(blobUrl); } catch (e) { /* ignore */ }
+                }, 60000);
+            } else {
+                pdf.save(filename);
+
+                Swal.fire({
+                    icon: 'success',
+                    title: 'PDF Generado',
+                    text: `El acta ${nActaValue} se ha generado correctamente`,
+                    timer: 2000,
+                    showConfirmButton: false
+                });
+            }
 
         } catch (err) {
             console.error('Error generando PDF:', err);
@@ -324,19 +352,23 @@ export function useActasSalidas() {
 
             // fallback a vista imprimible
             try {
-                const w = window.open('', '_blank', 'noopener,noreferrer,width=800,height=600');
+                const w = (previewWindow && !previewWindow.closed)
+                    ? previewWindow
+                    : window.open('', '_blank', 'noopener,noreferrer,width=800,height=600');
                 if (w) {
                     w.document.open();
                     w.document.write(html);
                     w.document.close();
                     w.focus();
-                    setTimeout(() => {
-                        try { 
-                            w.print(); 
-                        } catch (printErr) {
-                            console.error('Error al imprimir:', printErr);
-                        }
-                    }, 1000);
+                    if (mode !== 'view') {
+                        setTimeout(() => {
+                            try { 
+                                w.print(); 
+                            } catch (printErr) {
+                                console.error('Error al imprimir:', printErr);
+                            }
+                        }, 1000);
+                    }
                 }
             } catch (windowErr) {
                 console.error('Error abriendo ventana:', windowErr);
@@ -356,6 +388,8 @@ export function useActasSalidas() {
     };
 
     return {
-        actaPdf2_downloadPdfFile
+        actaPdf2_downloadPdfFile,
+        actaPdf2_openPdfFile: (form, draft, codigoGenerado, props) =>
+            actaPdf2_downloadPdfFile(form, draft, codigoGenerado, props, { mode: 'view' })
     };
 }

@@ -35,15 +35,18 @@ class Subcuenta extends Model
     }
 
     /**
-     * Movimientos de la subcuenta
+     * Movimientos contables del fondo (libro mayor).
+     * 👉 Fuente de verdad de los saldos.
      */
     public function movimientos()
     {
-        return $this->hasMany(SubcuentaMovimiento::class);
+        return $this->hasMany(Movimiento::class, 'subcuenta_id')
+            ->orderBy('numero')
+            ->orderBy('id');
     }
 
     /**
-     * Saldo real de la subcuenta
+     * Saldo real de la subcuenta.
      * 👉 Usa saldo_actual si existe
      * 👉 Si no hay movimientos aún, usa saldo_inicial
      */
@@ -54,5 +57,14 @@ class Subcuenta extends Model
         }
 
         return $this->saldo_inicial ?? 0;
+    }
+
+    /**
+     * Última fecha con movimiento del fondo (para el listado).
+     * El controlador la inyecta ya calculada para evitar N+1.
+     */
+    public function getUltimaActividadAttribute($value = null)
+    {
+        return $value ?? $this->movimientos()->max('fecha_operacion');
     }
 }

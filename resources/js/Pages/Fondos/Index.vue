@@ -38,48 +38,19 @@ const formatoFecha = (fecha) => {
 };
 
 /**
- * Saldo igual que Subcuentas/Show.vue y SaldosService:
- * saldo_inicial + (deudor - acreedor) de cada movimiento, en orden id ASC.
+ * Saldo Actual del fondo.
+ * 👉 Lo calcula el backend (SaldosService) a partir del libro contable
+ *    (`movimientos`), que es la MISMA fuente que usa el detalle del fondo.
+ *    Aquí NO se recalcula, para que listado y detalle nunca discrepen.
  */
-const saldoMatematico = (saldoInicial, movimientos) => {
-    let saldo = Number(saldoInicial ?? 0);
-
-    if (!Array.isArray(movimientos)) {
-        return saldo;
-    }
-
-    const ordenados = [...movimientos].sort(
-        (a, b) => Number(a.id ?? 0) - Number(b.id ?? 0)
-    );
-
-    for (const m of ordenados) {
-        saldo += Number(m.deudor ?? 0);
-        saldo -= Number(m.acreedor ?? 0);
-    }
-
-    return saldo;
-};
-
 const saldoFondo = (f) => {
-    if (Array.isArray(f.movimientos)) {
-        return saldoMatematico(f.saldo_inicial, f.movimientos);
-    }
-    return Number(f.saldo ?? f.saldo_inicial ?? 0);
+    const valor = f.saldo_actual ?? f.saldo ?? f.saldo_inicial ?? 0;
+    return Number(valor);
 };
 
-const ultimoMovimiento = (f) => {
-    if (!Array.isArray(f.movimientos) || f.movimientos.length === 0) {
-        return null;
-    }
-    return [...f.movimientos].sort(
-        (a, b) => new Date(b.fecha) - new Date(a.fecha)
-    )[0];
-};
+const ultimaActividad = (f) => f.ultima_actividad ?? null;
 
-const cantidadMovimientos = (f) =>
-    Array.isArray(f.movimientos)
-        ? f.movimientos.length
-        : Number(f.movimientos_count ?? 0);
+const cantidadMovimientos = (f) => Number(f.movimientos_count ?? 0);
 
 const fondosFiltrados = computed(() => {
     const q = busqueda.value.trim().toLowerCase();
@@ -401,7 +372,7 @@ const getBadgeColor = (name) => {
                                 </td>
 
                                 <td class="px-3 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                                    {{ formatoFecha(ultimoMovimiento(fila.fondo)?.fecha) }}
+                                    {{ formatoFecha(ultimaActividad(fila.fondo)) }}
                                 </td>
 
                                 <td class="px-3 py-3 text-right font-bold whitespace-nowrap">

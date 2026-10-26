@@ -85,6 +85,11 @@ class EnforceRolePermissions
             return true;
         }
 
+        // Desvincular un acta de una salida sin borrarla.
+        if ($method === 'PATCH' && preg_match('#^proyectos/[^/]+/actas/\d+/desvincular$#', $path) === 1) {
+            return true;
+        }
+
         return false;
     }
 }

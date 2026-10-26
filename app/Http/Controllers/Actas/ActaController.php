@@ -6,13 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreActaRequest;
 use App\Models\Acta;
 use App\Models\Proyecto;
+use App\Models\Salida;
 use App\Services\Actas\NumeracionActaService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Collection;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ActaController extends Controller
 {
@@ -31,105 +35,129 @@ class ActaController extends Controller
         ]);
     }
 
-    /** GET /proyectos/{proyecto}/actas → lista unificada (salidas + actas históricas) para reimprimir. */
-    public function index(Proyecto $proyecto): JsonResponse
+    /** GET /proyectos/{proyecto}/actas → actas persistidas con filtros y paginación opcional. */
+    public function index(Request $request, Proyecto $proyecto): JsonResponse
     {
-        $desdeSalidas = $this->actasDesdeSalidas($proyecto);
+        $query = Acta::where('proyecto_id', $proyecto->id)
+            ->with(['items', 'salida:id,n_acta,estado']);
 
-        $historicas = Acta::where('proyecto_id', $proyecto->id)
-            ->orderByDesc('anio')
-            ->orderByDesc('numero')
-            ->limit(200)
-            ->get(['id', 'n_acta', 'fecha', 'nombre', 'lugar', 'distrito', 'estado'])
-            ->map(fn (Acta $a) => [
-                'id'           => $a->id,
-                'n_acta'       => $a->n_acta,
-                'fecha'        => $a->fecha?->format('Y-m-d'),
-                'nombre'       => $a->nombre,
-                'lugar'        => $a->lugar,
-                'distrito'     => $a->distrito,
-                'estado'       => $a->estado,
-                'source'       => 'acta',
-                'url_imprimir' => route('proyectos.actas.imprimir', [$proyecto->id, $a->id]),
-            ])
-            ->reject(fn (array $a) => $desdeSalidas->contains('n_acta', $a['n_acta']));
+        $buscar = trim((string) $request->input('q', ''));
+        if ($buscar !== '') {
+            $query->where(function (Builder $sub) use ($buscar) {
+                $like = '%'.$buscar.'%';
+                $sub->where('n_acta', 'like', $like)
+                    ->orWhere('nombre', 'like', $like)
+                    ->orWhere('dni', 'like', $like)
+                    ->orWhere('lugar', 'like', $like)
+                    ->orWhere('distrito', 'like', $like)
+                    ->orWhere('tipo_uso', 'like', $like)
+                    ->orWhereHas('salida', fn (Builder $s) => $s->where('n_acta', 'like', $like))
+                    ->orWhereHas('items', fn (Builder $i) => $i->where('producto', 'like', $like));
+            });
+        }
 
-        $actas = $desdeSalidas
-            ->concat($historicas)
-            ->sortByDesc(fn (array $a) => $a['fecha'] ?? '')
-            ->values();
+        if ($request->filled('estado')) {
+            $query->where('estado', $request->input('estado'));
+        }
+
+        if ($request->input('origen') === 'salida') {
+            $query->whereNotNull('salida_id');
+        } elseif ($request->input('origen') === 'acta') {
+            $query->whereNull('salida_id');
+        }
+
+        if ($request->filled('fecha_desde')) {
+            $query->whereDate('fecha', '>=', $request->input('fecha_desde'));
+        }
+
+        if ($request->filled('fecha_hasta')) {
+            $query->whereDate('fecha', '<=', $request->input('fecha_hasta'));
+        }
+
+        $query->orderByDesc('created_at')->orderByDesc('id');
+
+        $paginar = $request->has('page') || $request->has('per_page');
+        $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
+
+        if ($paginar) {
+            $pagina = $query->paginate($perPage)->withQueryString();
+            $coleccion = $pagina->getCollection();
+        } else {
+            $pagina = null;
+            $coleccion = $query->limit(200)->get();
+        }
+
+        $actas = $coleccion->map(fn (Acta $a) => [
+            'id'           => $a->id,
+            'n_acta'       => $a->n_acta,
+            'fecha'        => $a->fecha?->format('Y-m-d'),
+            'created_at'   => $a->created_at?->toDateTimeString(),
+            'hora'         => $a->hora ? substr((string) $a->hora, 0, 5) : null,
+            'nombre'       => $a->nombre,
+            'nombres'      => $a->nombres,
+            'apellidos'    => $a->apellidos,
+            'nombre_encargado' => $a->nombre_encargado,
+            'dni'          => $a->dni,
+            'lugar'        => $a->lugar,
+            'distrito'     => $a->distrito,
+            'tipo_uso'     => $a->tipo_uso,
+            'estado'       => $a->estado,
+            'salida_id'    => $a->salida_id,
+            'salida_n_acta' => $a->salida?->n_acta,
+            'source'       => $a->salida_id ? 'salida' : 'acta',
+            'items'        => $a->items->map(fn ($i) => [
+                'producto' => $i->producto,
+                'um'       => $i->um,
+                'cantidad' => (float) $i->cantidad,
+            ])->values(),
+            'url_imprimir' => route('proyectos.actas.imprimir', [$proyecto->id, $a->id]),
+        ])->values();
 
         return response()->json([
             'success' => true,
             'actas'   => $actas,
+            'meta'    => [
+                'total'        => $pagina?->total() ?? $actas->count(),
+                'current_page' => $pagina?->currentPage() ?? 1,
+                'last_page'    => $pagina?->lastPage() ?? 1,
+                'per_page'     => $pagina?->perPage() ?? $actas->count(),
+            ],
         ]);
     }
 
-    /** Agrupa las filas de salidas_proyecto_* por número de acta. */
-    private function actasDesdeSalidas(Proyecto $proyecto): Collection
+    /** GET /proyectos/{proyecto}/actas/panel → pantalla de gestión de actas. */
+    public function panel(Proyecto $proyecto): Response
     {
-        $tabla = 'salidas_proyecto_'.$proyecto->tablaSuffix();
-
-        if (! Schema::hasTable($tabla)) {
-            return collect();
-        }
-
-        $numeros = DB::table($tabla)
-            ->select('n_acta')
-            ->whereNotNull('n_acta')
-            ->where('n_acta', '!=', '')
-            ->groupBy('n_acta')
-            ->orderByRaw('MAX(id) DESC')
-            ->limit(200)
-            ->pluck('n_acta');
-
-        if ($numeros->isEmpty()) {
-            return collect();
-        }
-
-        return DB::table($tabla)
-            ->whereIn('n_acta', $numeros)
-            ->orderByDesc('id')
-            ->get()
-            ->groupBy('n_acta')
-            ->map(function (Collection $items, $nActa) {
-                $primero = $items->first();
-                $items = $items->sortBy('id')->values();
-
-                return [
-                    'id'               => 'salida-'.$primero->id,
-                    'n_acta'           => $nActa,
-                    'fecha'            => $primero->fecha ? substr((string) $primero->fecha, 0, 10) : null,
-                    'hora'             => $primero->hora ?? null,
-                    'nombre'           => $primero->nombre,
-                    'dni'              => $primero->dni ?? null,
-                    'lugar'            => $primero->lugar,
-                    'distrito'         => $primero->distrito,
-                    'nombre_encargado' => $primero->nombre_encargado ?? null,
-                    'persona_id'       => $primero->persona_id ?? null,
-                    'tipo_uso'         => $primero->tipo_uso ?? null,
-                    'estado'           => $items->contains(fn ($i) => ($i->estado ?? 'pendiente') !== 'aceptado')
-                        ? 'pendiente'
-                        : 'aceptado',
-                    'source'           => 'salida',
-                    'items'            => $items->map(fn ($i) => [
-                        'producto'       => ($i->producto_label ?? null) ?: (($i->producto ?? null) ?: ($i->producto_code ?? null)),
-                        'producto_code'  => $i->producto_code ?? null,
-                        'producto_label' => $i->producto_label ?? null,
-                        'um'             => $i->um ?? null,
-                        'cantidad'       => (float) $i->cantidad,
-                    ])->values(),
-                ];
-            })
-            ->values();
+        return Inertia::render('Actas/Index', [
+            'proyecto' => $proyecto,
+        ]);
     }
 
     /** POST /proyectos/{proyecto}/actas → guarda el acta y devuelve la URL para imprimirla. */
     public function store(StoreActaRequest $request, Proyecto $proyecto): JsonResponse
     {
         $datos = $request->validated();
+        $salidaId = $datos['salida_id'] ?? null;
 
-        $acta = DB::transaction(function () use ($datos, $proyecto) {
+        if ($salidaId !== null) {
+            $salida = Salida::where('id', $salidaId)
+                ->where('proyecto_id', $proyecto->id)
+                ->first();
+
+            if (! $salida) {
+                throw ValidationException::withMessages([
+                    'salida_id' => 'La salida seleccionada no pertenece a este proyecto.',
+                ]);
+            }
+
+            if (Acta::where('proyecto_id', $proyecto->id)->where('salida_id', $salidaId)->exists()) {
+                throw ValidationException::withMessages([
+                    'salida_id' => 'Esta salida ya tiene un acta vinculada.',
+                ]);
+            }
+        }
+
+        $acta = DB::transaction(function () use ($datos, $proyecto, $salidaId) {
             // El número se asigna aquí, bloqueando el proyecto: nunca se repite.
             $numero = $this->numeracion->siguiente($proyecto->id);
 
@@ -146,6 +174,9 @@ class ActaController extends Controller
                 'distrito'    => $datos['distrito'],
                 'tipo_uso'    => $datos['tipo_uso'] ?? null,
                 'estado'      => 'emitida',
+                'salida_id'   => $salidaId,
+                'vinculo_origen' => $salidaId ? 'manual' : null,
+                'vinculo_confirmado' => $salidaId !== null,
                 'created_by'  => Auth::id(),
             ]);
 
@@ -167,6 +198,27 @@ class ActaController extends Controller
             'n_acta'       => $acta->n_acta,
             'url_imprimir' => route('proyectos.actas.imprimir', [$proyecto->id, $acta->id]) . '?auto=1',
         ], 201);
+    }
+
+    /** PATCH /proyectos/{proyecto}/actas/{acta}/desvincular → quita el vínculo sin borrar el acta. */
+    public function desvincular(Proyecto $proyecto, Acta $acta): JsonResponse
+    {
+        abort_unless($acta->proyecto_id === $proyecto->id, 404);
+
+        if ($acta->salida_id === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'El acta no está vinculada a una salida.',
+            ], 422);
+        }
+
+        $acta->update([
+            'salida_id' => null,
+            'vinculo_origen' => 'desvinculado',
+            'vinculo_confirmado' => false,
+        ]);
+
+        return response()->json(['success' => true]);
     }
 
     /** GET /proyectos/{proyecto}/actas/{acta}/imprimir → hoja A4 lista para imprimir o guardar como PDF. */
