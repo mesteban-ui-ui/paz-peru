@@ -19,10 +19,6 @@ Route::middleware('auth')->group(function () {
         ->whereNumber('proyecto')
         ->name('proyectos.actas.index');
 
-    Route::get('/proyectos/{proyecto}/actas/panel', [ActaController::class, 'panel'])
-        ->whereNumber('proyecto')
-        ->name('proyectos.actas.panel');
-
     Route::post('/proyectos/{proyecto}/actas', [ActaController::class, 'store'])
         ->whereNumber('proyecto')
         ->name('proyectos.actas.store');

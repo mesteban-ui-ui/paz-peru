@@ -117,32 +117,138 @@ class AmMovimientoController extends Controller
                 ->lockForUpdate()
                 ->first();
 
+            // Generar n_acta si no viene y si la columna existe
+            $calculatedNActa = null;
+            if (in_array('n_acta', $columns)) {
+                if (trim($nActaInput) === '') {
+                    [$maxNum] = $this->maxNumeroActa($tablaDestino);
+                    $calculatedNActa = strtoupper($first) . '-' . str_pad($maxNum + 1, 3, '0', STR_PAD_LEFT);
+                    $insertData['n_acta'] = $calculatedNActa;
+                } else {
+                    $finalNActa = $nActaInput;
+                    // Normalizar si solo es número
+                    if (preg_match('/^\d+$/', $finalNActa)) {
+                        $finalNActa = strtoupper($first) . '-' . str_pad($finalNActa, 3, '0', STR_PAD_LEFT);
+                    } elseif (preg_match('/^[cbCB]\s*-?\s*(\d+)$/', $finalNActa, $mNum)) {
+                        $finalNActa = strtoupper($first) . '-' . str_pad($mNum[1], 3, '0', STR_PAD_LEFT);
+                    } else {
+                        if (! preg_match('/^[cbCB]-/i', $finalNActa)) {
+                            $finalNActa = strtoupper($first) . '-' . ltrim($finalNActa, '-');
+                        } else {
+                            $finalNActa = preg_replace('/^[cbCB]-/i', strtoupper($first) . '-', $finalNActa);
+                        }
+                    }
+                    $insertData['n_acta'] = $finalNActa;
+                }
+
+                $nActaFinal = $insertData['n_acta'] ?? null;
+                if ($nActaFinal !== null && trim((string) $nActaFinal) !== '') {
+                    $existe = \Illuminate\Support\Facades\DB::table($tablaDestino)
+                        ->where('n_acta', $nActaFinal)
+                        ->lockForUpdate()
+                        ->first() !== null;
+
+                    if ($existe) {
+                        \Illuminate\Support\Facades\DB::rollBack();
+                        $mensaje = "El N° {$nActaFinal} ya está registrado. Use otro número.";
+
+                        return response()->json([
+                            'ok' => false,
+                            'message' => $mensaje,
+                            'errors' => ['n_acta' => [$mensaje]],
+                        ], 422);
+                    }
+                }
+            }
+
+            $numeroNuevo = $this->extraerNumeroActa($insertData['n_acta'] ?? null);
+
             $ordenNuevo = $last ? ((int) $last->orden + 1) : 1;
+            $previousSaldo = $last ? (float) $last->saldo : 0.0;
+
+            if (in_array('orden', $columns) && $numeroNuevo !== null) {
+                // Insertar según el N° de acta (después del número anterior),
+                // no según el orden de creación.
+                $filas = \Illuminate\Support\Facades\DB::table($tablaDestino)
+                    ->select('id', 'orden', 'n_acta')
+                    ->orderBy('orden')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                $ordenPrevio = null;
+                $numeroPrevio = null;
+
+                foreach ($filas as $fila) {
+                    $numero = $this->extraerNumeroActa($fila->n_acta);
+                    if ($numero === null || $numero >= $numeroNuevo) {
+                        continue;
+                    }
+                    if ($numeroPrevio === null || $numero > $numeroPrevio) {
+                        $numeroPrevio = $numero;
+                        $ordenPrevio = (int) $fila->orden;
+                    }
+                }
+
+                $ordenNuevo = $ordenPrevio === null ? 1 : $ordenPrevio + 1;
+
+                \Illuminate\Support\Facades\DB::table($tablaDestino)
+                    ->where('orden', '>=', $ordenNuevo)
+                    ->increment('orden');
+
+                $prev = \Illuminate\Support\Facades\DB::table($tablaDestino)
+                    ->where('orden', '<', $ordenNuevo)
+                    ->orderByDesc('orden')
+                    ->orderByDesc('id')
+                    ->first();
+
+                $previousSaldo = $prev ? (float) $prev->saldo : 0.0;
+            }
 
             if (in_array('orden', $columns)) {
                 $insertData['orden'] = $ordenNuevo;
             }
 
-            $previousSaldo = $last ? (float) $last->saldo : 0.0;
-            $lastNActa = $last ? $last->n_acta : null;
-
-            // Generar n_acta si no viene y si la columna existe
-            $calculatedNActa = null;
-            if (trim($nActaInput) === '' && in_array('n_acta', $columns)) {
-                $calculatedNActa = $this->generateNextNActa($lastNActa, strtoupper($first));
-                $insertData['n_acta'] = $calculatedNActa;
-            } elseif (trim($nActaInput) !== '' && in_array('n_acta', $columns)) {
-                $insertData['n_acta'] = $nActaInput;
-            }
-
-            // Calcular saldo si la columna existe
-            $saldoNuevo = $previousSaldo + $ingresos - $egresos;
+            // Calcular saldo del nuevo registro (la cadena se recalcula después de insertar)
+            $saldoNuevo = round($previousSaldo + $ingresos - $egresos, 2);
             if (in_array('saldo', $columns)) {
                 $insertData['saldo'] = $saldoNuevo;
             }
 
+            // Normalizar campos NOT NULL con defaults seguros
+            if (in_array('descripcion', $columns)) {
+                if (! array_key_exists('descripcion', $insertData) || $insertData['descripcion'] === null) {
+                    $insertData['descripcion'] = '';
+                } else {
+                    $desc = trim((string) $insertData['descripcion']);
+                    $insertData['descripcion'] = $desc === '' ? '' : $desc;
+                }
+            }
+            if (in_array('presupuestario', $columns)) {
+                if (! array_key_exists('presupuestario', $insertData) || $insertData['presupuestario'] === null || trim((string)$insertData['presupuestario']) === '') {
+                    $insertData['presupuestario'] = '----------';
+                } else {
+                    $insertData['presupuestario'] = trim((string)$insertData['presupuestario']);
+                }
+            }
+            if (in_array('actividad', $columns)) {
+                if (! array_key_exists('actividad', $insertData) || $insertData['actividad'] === null || trim((string)$insertData['actividad']) === '') {
+                    $insertData['actividad'] = '----------';
+                } else {
+                    $insertData['actividad'] = trim((string)$insertData['actividad']);
+                }
+            }
+
             // Insertar movimiento AM (tabla dinámica)
             $amId = \Illuminate\Support\Facades\DB::table($tablaDestino)->insertGetId($insertData);
+
+            // Recalcular saldos desde la posición donde quedó el nuevo registro
+            if (in_array('saldo', $columns)) {
+                $this->recalcularSaldosDesdeTabla($tablaDestino, $ordenNuevo);
+                $saldoNuevo = (float) \Illuminate\Support\Facades\DB::table($tablaDestino)
+                    ->where('id', $amId)
+                    ->value('saldo');
+            }
 
             // Determine which numero value to send to inventario: prefer lo guardado en insertData
             $numeroToSend = $insertData['n_acta'] ?? $calculatedNActa ?? null;
@@ -289,6 +395,39 @@ class AmMovimientoController extends Controller
         $this->recalcularSaldosDesdeTabla($tabla, (int) $first->orden);
     }
 
+    protected function reordenarPorNumeroActa(string $tabla): void
+    {
+        if (
+            ! Schema::hasTable($tabla)
+            || ! Schema::hasColumn($tabla, 'orden')
+            || ! Schema::hasColumn($tabla, 'n_acta')
+        ) {
+            return;
+        }
+
+        $filas = DB::table($tabla)->select('id', 'n_acta', 'orden')->get()->all();
+
+        usort($filas, function ($a, $b) {
+            $numeroA = $this->extraerNumeroActa($a->n_acta) ?? PHP_INT_MAX;
+            $numeroB = $this->extraerNumeroActa($b->n_acta) ?? PHP_INT_MAX;
+
+            if ($numeroA === $numeroB) {
+                return $a->id <=> $b->id;
+            }
+
+            return $numeroA <=> $numeroB;
+        });
+
+        $orden = 1;
+        foreach ($filas as $fila) {
+            if ((int) $fila->orden !== $orden) {
+                DB::table($tabla)->where('id', $fila->id)->update(['orden' => $orden]);
+            }
+
+            $orden++;
+        }
+    }
+
     public function meta(Proyecto $proyecto, Request $request)
     {
         $prefix = strtolower($request->get('prefix', 'c'));
@@ -317,17 +456,10 @@ class AmMovimientoController extends Controller
 
         $last = DB::table($tabla)->orderBy('orden', 'desc')->orderBy('id', 'desc')->first();
 
-        $lastActa = $last->n_acta ?? null;
-        $nextActa = null;
+        [$maxNum, $maxActa] = $this->maxNumeroActa($tabla);
 
-        if ($lastActa) {
-            if (preg_match('/^([A-Za-z])[- ]?(\d+)$/', $lastActa, $m)) {
-                $num = intval($m[2]) + 1;
-                $nextActa = strtoupper($m[1]).'-'.str_pad($num, 3, '0', STR_PAD_LEFT);
-            }
-        } else {
-            $nextActa = strtoupper($prefix).'-001';
-        }
+        $lastActa = $maxActa ?? ($last->n_acta ?? null);
+        $nextActa = strtoupper($prefix).'-'.str_pad($maxNum + 1, 3, '0', STR_PAD_LEFT);
 
         return response()->json([
             'ok' => true,
@@ -336,6 +468,41 @@ class AmMovimientoController extends Controller
             'previous_saldo' => $last->saldo ?? 0,
             'tabla' => $tabla,
         ]);
+    }
+
+    protected function extraerNumeroActa($nActa): ?int
+    {
+        if ($nActa === null) {
+            return null;
+        }
+
+        $valor = trim((string) $nActa);
+
+        if ($valor === '') {
+            return null;
+        }
+
+        if (preg_match('/(\d+)(?!.*\d)/', $valor, $m)) {
+            return (int) $m[1];
+        }
+
+        return null;
+    }
+
+    protected function maxNumeroActa(string $tabla): array
+    {
+        $maxNum = 0;
+        $maxActa = null;
+
+        foreach (DB::table($tabla)->select('n_acta')->get() as $row) {
+            $num = $this->extraerNumeroActa($row->n_acta);
+            if ($num !== null && $num > $maxNum) {
+                $maxNum = $num;
+                $maxActa = $row->n_acta;
+            }
+        }
+
+        return [$maxNum, $maxActa];
     }
 
     protected function generateNextNActa($lastNActa, $prefixUpper)
@@ -478,10 +645,13 @@ class AmMovimientoController extends Controller
             abort(404, 'Registro no encontrado en caja.');
         }
 
+        $existing = DB::table($tabla)->where('id', '!=', $id)->whereNotNull('n_acta')->pluck('n_acta')->filter()->values()->all();
+
         return inertia('proyectos/amcajaedit', [
             'proyecto' => $proyecto,
             'acta' => $record,
             'tabla' => $tabla,
+            'existingNActa' => $existing,
         ]);
     }
 
@@ -509,7 +679,6 @@ class AmMovimientoController extends Controller
         $egresos = isset($data['egresos']) ? (float) $data['egresos'] : null;
 
         $update = [
-            'n_acta' => $data['n_acta'] ?? null,
             'fecha' => $data['fecha'] ?? null,
             'descripcion' => $data['descripcion'] ?? null,
             'presupuestario' => $data['presupuestario'] ?? null,
@@ -517,6 +686,36 @@ class AmMovimientoController extends Controller
             // solo incluir ingresos/egresos si existen en la request
             'updated_at' => now(),
         ];
+
+        $user = \Illuminate\Support\Facades\Auth::user();
+        $role = null;
+        if ($user) {
+            $role = $user->role instanceof \BackedEnum ? $user->role->value : (is_object($user->role) && method_exists($user->role, 'value') ? $user->role->value : $user->role);
+        }
+        if ($user && $role === 'admin' && array_key_exists('n_acta', $data)) {
+            $finalNActa = $data['n_acta'];
+            if ($finalNActa !== null && trim((string)$finalNActa) !== '') {
+                $finalNActa = trim((string)$finalNActa);
+                if (preg_match('/^\d+$/', $finalNActa)) {
+                    $finalNActa = 'C-' . $finalNActa;
+                } elseif (preg_match('/^[cbCB]\s*-?\s*(\d+)$/', $finalNActa, $mNum)) {
+                    $finalNActa = 'C-' . $mNum[1];
+                } else {
+                    if (! preg_match('/^[cbCB]-/i', $finalNActa)) {
+                        $finalNActa = 'C-' . ltrim($finalNActa, '-');
+                    } else {
+                        $finalNActa = preg_replace('/^[cbCB]-/i', 'C-', $finalNActa);
+                    }
+                }
+                $exists = DB::table($tabla)->where('n_acta', $finalNActa)->where('id', '!=', $id)->exists();
+                if ($exists) {
+                    return redirect()->back()->with('error', 'Ya existe otro registro con ese N° de Caja (' . $finalNActa . '). No se puede duplicar.');
+                }
+                $update['n_acta'] = $finalNActa;
+            } else {
+                $update['n_acta'] = null;
+            }
+        }
 
         // incluir columnas si la tabla las tiene
         $columns = Schema::getColumnListing($tabla);
@@ -527,21 +726,40 @@ class AmMovimientoController extends Controller
             $update['egresos'] = $egresos;
         }
 
+        \Illuminate\Support\Facades\Log::info('AMCAJA_UPDATE', ['update' => $update, 'role' => $role, 'n_acta_in_data' => $data['n_acta'] ?? null]);
+
         try {
             DB::beginTransaction();
 
-            DB::table($tabla)->where('id', $id)->update($update);
+            $nActaAnterior = DB::table($tabla)->where('id', $id)->value('n_acta');
 
-            // Recalcular saldos desde este id (asegúrate de tener el método recalcularSaldosDesdeTabla en el controlador)
-            if (in_array('saldo', $columns)) {
+            $affected = DB::table($tabla)->where('id', $id)->update($update);
+            \Illuminate\Support\Facades\Log::info('AMCAJA_AFFECTED', ['affected' => $affected]);
+
+            $nActaActual = DB::table($tabla)->where('id', $id)->value('n_acta');
+            $nActaCambio = (string) $nActaAnterior !== (string) $nActaActual;
+
+            if ($nActaCambio) {
+                $this->reordenarPorNumeroActa($tabla);
+
+                if (in_array('saldo', $columns)) {
+                    $this->recalcularTodoTabla($tabla);
+                }
+            } elseif (in_array('saldo', $columns)) {
                 $ordenFila = (int) DB::table($tabla)->where('id', $id)->value('orden');
                 $this->recalcularSaldosDesdeTabla($tabla, $ordenFila);
             }
 
             DB::commit();
 
-            return redirect()->route('proyectos.amcaja.edit', [$proyecto->id, $id])
-                ->with('success', 'Registro actualizado correctamente.');
+            $contexto = collect($request->only(['anio', 'mes', 'tabla']))
+                ->filter(fn ($valor) => $valor !== null && $valor !== '')
+                ->all();
+
+            return redirect()->route('proyectos.amcaja.edit', [
+                'proyecto' => $proyecto->id,
+                'id' => $id,
+            ] + $contexto)->with('success', 'Registro actualizado correctamente.');
         } catch (\Throwable $e) {
             DB::rollBack();
             Log::error('Error updateCaja: '.$e->getMessage());
@@ -594,10 +812,13 @@ class AmMovimientoController extends Controller
             abort(404, 'Registro no encontrado en banco.');
         }
 
+        $existing = DB::table($tabla)->where('id', '!=', $id)->whereNotNull('n_acta')->pluck('n_acta')->filter()->values()->all();
+
         return inertia('proyectos/ambancoedit', [
             'proyecto' => $proyecto,
             'acta' => $record,
             'tabla' => $tabla,
+            'existingNActa' => $existing,
         ]);
     }
 
@@ -612,6 +833,7 @@ class AmMovimientoController extends Controller
 
         // Validación
         $data = $request->validate([
+            'n_acta' => 'nullable|string|max:50',
             'descripcion' => 'nullable|string|max:255',
             'presupuestario' => 'nullable|string|max:255',
             'actividad' => 'nullable|string|max:255',
@@ -629,21 +851,72 @@ class AmMovimientoController extends Controller
         $allowed = array_intersect_key($data, array_flip($columns));
         $allowed['updated_at'] = now();
 
+        $user = \Illuminate\Support\Facades\Auth::user();
+        $role = null;
+        if ($user) {
+            $role = $user->role instanceof \BackedEnum ? $user->role->value : (is_object($user->role) && method_exists($user->role, 'value') ? $user->role->value : $user->role);
+        }
+        if ($user && $role === 'admin' && array_key_exists('n_acta', $allowed)) {
+            $finalNActa = $allowed['n_acta'];
+            if ($finalNActa !== null && trim((string)$finalNActa) !== '') {
+                $finalNActa = trim((string)$finalNActa);
+                if (preg_match('/^\d+$/', $finalNActa)) {
+                    $finalNActa = 'B-' . $finalNActa;
+                } elseif (preg_match('/^[cbCB]\s*-?\s*(\d+)$/', $finalNActa, $mNum)) {
+                    $finalNActa = 'B-' . $mNum[1];
+                } else {
+                    if (! preg_match('/^[cbCB]-/i', $finalNActa)) {
+                        $finalNActa = 'B-' . ltrim($finalNActa, '-');
+                    } else {
+                        $finalNActa = preg_replace('/^[cbCB]-/i', 'B-', $finalNActa);
+                    }
+                }
+                $exists = DB::table($tabla)->where('n_acta', $finalNActa)->where('id', '!=', $id)->exists();
+                if ($exists) {
+                    return redirect()->back()->with('error', 'Ya existe otro registro con ese N° de Banco (' . $finalNActa . '). No se puede duplicar.');
+                }
+                $allowed['n_acta'] = $finalNActa;
+            } else {
+                $allowed['n_acta'] = null;
+            }
+        } else {
+            unset($allowed['n_acta']);
+        }
+
+        \Illuminate\Support\Facades\Log::info('AMBANCO_UPDATE', ['allowed' => $allowed, 'role' => $role, 'n_acta_in_data' => $data['n_acta'] ?? null]);
+
         try {
             DB::beginTransaction();
 
-            DB::table($tabla)->where('id', $id)->update($allowed);
+            $nActaAnterior = DB::table($tabla)->where('id', $id)->value('n_acta');
 
-            // Recalcular saldos desde este id (si tu función espera la tabla y el id)
-            if (method_exists($this, 'recalcularSaldosDesdeTabla')) {
+            $affected = DB::table($tabla)->where('id', $id)->update($allowed);
+            \Illuminate\Support\Facades\Log::info('AMBANCO_AFFECTED', ['affected' => $affected]);
+
+            $nActaActual = DB::table($tabla)->where('id', $id)->value('n_acta');
+            $nActaCambio = (string) $nActaAnterior !== (string) $nActaActual;
+
+            if ($nActaCambio) {
+                $this->reordenarPorNumeroActa($tabla);
+
+                if (in_array('saldo', $columns)) {
+                    $this->recalcularTodoTabla($tabla);
+                }
+            } elseif (method_exists($this, 'recalcularSaldosDesdeTabla')) {
                 $ordenFila = (int) DB::table($tabla)->where('id', $id)->value('orden');
                 $this->recalcularSaldosDesdeTabla($tabla, $ordenFila);
             }
 
             DB::commit();
 
-            return redirect()->route('proyectos.ambanco.edit', [$proyecto->id, $id])
-                ->with('success', 'Banco actualizado correctamente.');
+            $contexto = collect($request->only(['anio', 'mes', 'tabla']))
+                ->filter(fn ($valor) => $valor !== null && $valor !== '')
+                ->all();
+
+            return redirect()->route('proyectos.ambanco.edit', [
+                'proyecto' => $proyecto->id,
+                'id' => $id,
+            ] + $contexto)->with('success', 'Banco actualizado correctamente.');
         } catch (\Throwable $e) {
             DB::rollBack();
             Log::error('Error updateBanco: '.$e->getMessage(), ['trace' => $e->getTraceAsString()]);
@@ -680,6 +953,55 @@ class AmMovimientoController extends Controller
             Log::error('Error destroyBanco: '.$e->getMessage());
 
             return response()->json(['message' => 'Error al eliminar registro de Banco.'], 500);
+        }
+    }
+
+    public function destroyCajaBulk(Proyecto $proyecto, Request $request)
+    {
+        return $this->destroyMultiple($proyecto, $request, 'caja');
+    }
+
+    public function destroyBancoBulk(Proyecto $proyecto, Request $request)
+    {
+        return $this->destroyMultiple($proyecto, $request, 'banco');
+    }
+
+    protected function destroyMultiple(Proyecto $proyecto, Request $request, string $tipo)
+    {
+        $data = $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer',
+        ]);
+
+        $base = $proyecto->tablaSuffix();
+        $tabla = $tipo === 'caja'
+            ? 'am_caja_proyecto_'.$base
+            : 'am_banco_proyecto_'.$base;
+
+        if (! Schema::hasTable($tabla)) {
+            return response()->json(['message' => 'La tabla de '.$tipo.' no existe.'], 404);
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $data['ids'])));
+
+        try {
+            DB::beginTransaction();
+
+            $eliminados = DB::table($tabla)->whereIn('id', $ids)->delete();
+
+            $this->recalcularTodoTabla($tabla);
+
+            DB::commit();
+
+            return response()->json([
+                'message' => 'Se eliminaron '.$eliminados.' registro(s) de '.$tipo.' correctamente.',
+                'deleted' => $eliminados,
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Error destroyMultiple '.$tipo.': '.$e->getMessage());
+
+            return response()->json(['message' => 'Error al eliminar los registros de '.$tipo.'.'], 500);
         }
     }
 

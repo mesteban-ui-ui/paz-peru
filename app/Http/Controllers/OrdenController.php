@@ -198,16 +198,49 @@ class OrdenController extends Controller
         DB::beginTransaction();
 
         try {
+            $ingresos = (float) ($request->ingresos ?? 0);
+            $egresos = (float) ($request->egresos ?? 0);
+
+            $columns = Schema::getColumnListing($tabla);
+
+            $nActaFinal = null;
+            if (in_array('n_acta', $columns)) {
+                $nActaFinal = trim((string) ($request->n_acta ?? ''));
+                $prefix = str_starts_with($tabla, 'am_banco_proyecto_')
+                    ? 'B'
+                    : (str_starts_with($tabla, 'am_caja_proyecto_') ? 'C' : null);
+
+                if ($nActaFinal !== '' && $prefix !== null) {
+                    if (preg_match('/^\d+$/', $nActaFinal)) {
+                        $nActaFinal = $prefix.'-'.str_pad($nActaFinal, 3, '0', STR_PAD_LEFT);
+                    } elseif (preg_match('/^[cbCB]\s*-?\s*(\d+)$/', $nActaFinal, $mNum)) {
+                        $nActaFinal = $prefix.'-'.str_pad($mNum[1], 3, '0', STR_PAD_LEFT);
+                    } elseif (! preg_match('/^[cbCB]-/i', $nActaFinal)) {
+                        $nActaFinal = $prefix.'-'.ltrim($nActaFinal, '-');
+                    } else {
+                        $nActaFinal = preg_replace('/^[cbCB]-/i', $prefix.'-', $nActaFinal);
+                    }
+
+                    $existe = DB::table($tabla)
+                        ->where('n_acta', $nActaFinal)
+                        ->lockForUpdate()
+                        ->first() !== null;
+
+                    if ($existe) {
+                        DB::rollBack();
+
+                        return response()->json([
+                            'error' => "El N° {$nActaFinal} ya está registrado. Use otro número.",
+                        ], 422);
+                    }
+                }
+            }
+
             // Abrir un hueco en el ORDEN para la nueva fila (los id de las demás no cambian)
             DB::table($tabla)
                 ->where('orden', '>=', $posicion)
                 ->lockForUpdate()
                 ->increment('orden');
-
-            $ingresos = (float) ($request->ingresos ?? 0);
-            $egresos = (float) ($request->egresos ?? 0);
-
-            $columns = Schema::getColumnListing($tabla);
 
             $insertData = [
                 'orden' => $posicion,
@@ -220,7 +253,7 @@ class OrdenController extends Controller
                 $insertData['descripcion'] = $request->descripcion ?? '';
             }
             if (in_array('n_acta', $columns)) {
-                $insertData['n_acta'] = $request->n_acta ?? '';
+                $insertData['n_acta'] = $nActaFinal ?? '';
             }
             if (in_array('presupuestario', $columns)) {
                 $insertData['presupuestario'] = $request->presupuestario ?? '----------';

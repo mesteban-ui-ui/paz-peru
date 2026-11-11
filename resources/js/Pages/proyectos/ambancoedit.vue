@@ -8,7 +8,17 @@ const props = defineProps({
   proyecto: Object,
   acta: Object,
   tabla: String,
+  existingNActa: Array,
 })
+
+const page = usePage()
+const user = computed(() => page.props.auth?.user)
+const isAdmin = computed(() => user.value?.role === 'admin')
+
+const contextoParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '')
+const mesContexto = contextoParams.get('mes') || contextoParams.get('month') || String(new Date().getMonth() + 1)
+const anioContexto = contextoParams.get('anio') || contextoParams.get('year') || String(new Date().getFullYear())
+const volverTrasGuardar = ref(false)
 
 const form = useForm({
   n_acta: props.acta?.n_acta ?? '',
@@ -24,11 +34,37 @@ const form = useForm({
 const inventarioLocal = ref(false)
 
 // Flash messages
-const page = usePage()
 const flashSuccess = computed(() => page.props.value?.flash?.success ?? null)
 const flashError = computed(() => page.props.value?.flash?.error ?? null)
 
-function confirmSubmit() {
+function normalizeNActa(val) {
+  if (val === null || val === undefined) return ''
+  const v = String(val).trim()
+  if (v === '') return ''
+  if (/^\d+$/.test(v)) return 'B-' + v
+  const m = v.match(/^[cbCB]\s*-?\s*(\d+)$/)
+  if (m) return 'B-' + m[1]
+  if (/^[cbCB]-/i.test(v)) return v.replace(/^[cbCB]-/i, 'B-')
+  return 'B-' + v.replace(/^-+/, '')
+}
+
+function confirmSubmit(volverDespues = false) {
+  volverTrasGuardar.value = volverDespues === true
+  if (isAdmin.value) {
+    const current = normalizeNActa(form.n_acta)
+    if (current !== '') {
+      const existing = Array.isArray(props.existingNActa) ? props.existingNActa : []
+      const exists = existing.some(e => normalizeNActa(e) === current)
+      if (exists) {
+        Swal.fire({
+          title: 'Número duplicado',
+          text: `Ya existe otro registro con ese N° de Banco (${current}). No se puede duplicar.`,
+          icon: 'error',
+        })
+        return
+      }
+    }
+  }
   Swal.fire({
     title: '¿Estás seguro?',
     text: 'Se guardarán los cambios realizados en este banco.',
@@ -43,9 +79,55 @@ function confirmSubmit() {
   })
 }
 
+function buildReturnUrl() {
+  let baseUrl = null
+  let mes = mesContexto
+  let anio = anioContexto
+
+  try {
+    const ctx = sessionStorage.getItem('am_edit_context')
+    if (ctx) {
+      const parsed = JSON.parse(ctx)
+      if (
+        parsed?.url &&
+        String(parsed.proyecto) === String(props.proyecto.id) &&
+        parsed.tabla === 'banco'
+      ) {
+        baseUrl = new URL(parsed.url, window.location.origin)
+        mes = parsed.mes || mes
+        anio = parsed.anio || anio
+      }
+    }
+  } catch (e) {}
+
+  if (!baseUrl) {
+    baseUrl = new URL(`/proyectos/${props.proyecto.id}/inventario-salidas`, window.location.origin)
+  }
+
+  baseUrl.searchParams.set('tab', 'Contabilidad')
+  baseUrl.searchParams.set('tabla', 'banco')
+  baseUrl.searchParams.set('mes', String(mes))
+  baseUrl.searchParams.set('anio', String(anio))
+
+  return baseUrl.pathname + baseUrl.search
+}
+
 function submit() {
-  form.put(route('proyectos.ambanco.update', { proyecto: props.proyecto.id, id: props.acta.id }), {
-    onSuccess: () => {
+  const query = contextoParams.toString()
+  const updateUrl = route('proyectos.ambanco.update', { proyecto: props.proyecto.id, id: props.acta.id }) + (query ? `?${query}` : '')
+
+  form.put(updateUrl, {
+    preserveScroll: true,
+    onSuccess: (page) => {
+      const err = page?.props?.flash?.error || flashError.value
+      if (err) {
+        Swal.fire({
+          title: 'Error',
+          text: err,
+          icon: 'error',
+        })
+        return
+      }
       if (inventarioLocal.value) {
         const am_table = props.tabla || `am_banco_proyecto_${props.proyecto?.table_suffix || String(props.proyecto?.nombre || '').toLowerCase().replace(/\s+/g, '_')}`
         const numero = props.acta?.numero ?? props.acta?.n_acta ?? ''
@@ -66,12 +148,18 @@ function submit() {
         timer: 1500,
         showConfirmButton: false,
         timerProgressBar: true,
+      }).then(() => {
+        if (volverTrasGuardar.value) {
+          window.location.href = buildReturnUrl()
+        } else {
+          window.location.reload()
+        }
       })
     },
     onError: () => {
       Swal.fire({
         title: 'Error',
-        text: 'Ocurrió un error al guardar. Revisa los campos.',
+        text: flashError.value || 'Ocurrió un error al guardar. Revisa los campos.',
         icon: 'error',
       })
     },
@@ -79,7 +167,7 @@ function submit() {
 }
 
 function volver() {
-  window.location.href = `/proyectos/${props.proyecto.id}/inventario-salidas`
+  window.location.href = buildReturnUrl()
 }
 </script>
 
@@ -87,18 +175,21 @@ function volver() {
   <AuthenticatedLayout>
     <div class="max-w-3xl mx-auto p-6 bg-white dark:bg-gray-800 rounded shadow">
       <h2 class="text-xl font-semibold mb-4 dark:text-white">
-        Editar Banco — ID: {{ acta.id }}
+        Editar Banco
       </h2>
 
-      <form @submit.prevent="confirmSubmit">
+      <form @submit.prevent="confirmSubmit()">
         <div class="grid gap-4">
 
           <div>
-            <label class="block text-sm font-medium dark:text-white">N° Acta</label>
+            <label class="block text-sm font-medium dark:text-white">N° Banco</label>
             <input v-model="form.n_acta" type="text" maxlength="50"
-              class="mt-1 w-full p-2 border rounded bg-gray-100 text-gray-500 cursor-not-allowed" disabled />
+              :disabled="!isAdmin"
+              class="mt-1 w-full p-2 border rounded"
+              :class="!isAdmin ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : ''" />
 
             <p v-if="form.errors.n_acta" class="text-red-500 text-sm">{{ form.errors.n_acta }}</p>
+            <p v-if="!isAdmin" class="text-xs text-gray-500 mt-1">Solo los administradores pueden modificar el N° de Banco.</p>
           </div>
           <!-- Fecha -->
           <div>
@@ -151,6 +242,10 @@ function volver() {
         <!-- Botones -->
         <div class="mt-4 flex justify-end gap-2">
           <button type="button" @click="volver" class="px-4 py-2 border rounded">Volver</button>
+          <button type="button" @click="confirmSubmit(true)" :disabled="form.processing"
+            class="px-4 py-2 bg-green-600 text-white rounded">
+            {{ form.processing ? 'Guardando...' : 'Guardar y volver' }}
+          </button>
           <button :disabled="form.processing" type="submit" class="px-4 py-2 bg-blue-600 text-white rounded">
             {{ form.processing ? 'Guardando...' : 'Guardar' }}
           </button>

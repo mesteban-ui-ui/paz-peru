@@ -6,18 +6,28 @@ const props = defineProps({
     tablaVisible: String,
     mesActivo: Number,
     anioActivo: Number,
-    user: Object
+    aniosDisponibles: {
+        type: Array,
+        default: () => [],
+    },
+    user: Object,
+    selectedCount: {
+        type: Number,
+        default: 0
+    }
 });
 
 const emit = defineEmits([
     'set-tabla',
     'prev-month',
     'next-month',
+    'set-mes-anio',
     'agregar-am',
     'agregar-easy',
     'exportar-excel',
     'recalcular-caja',
-    'recalcular-banco'
+    'recalcular-banco',
+    'eliminar-seleccionados'
 ]);
 
 // Computed para labels y clases
@@ -91,11 +101,23 @@ const irAOrden = () => {
                 >
                     ‹
                 </button>
-                <div class="px-4 text-center">
-                    <div class="text-sm text-gray-500 dark:text-gray-400">Mes / Año</div>
-                    <div class="text-base font-medium text-gray-800 dark:text-gray-200">
-                        {{ nombreMes(mesActivo) }} {{ anioActivo }}
-                    </div>
+                <div class="flex items-center gap-2">
+                    <select
+                        :value="mesActivo"
+                        @change="emit('set-mes-anio', Number($event.target.value), anioActivo)"
+                        class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+                        title="Mes"
+                    >
+                        <option v-for="m in 12" :key="m" :value="m">{{ nombreMes(m) }}</option>
+                    </select>
+                    <select
+                        :value="anioActivo"
+                        @change="emit('set-mes-anio', mesActivo, Number($event.target.value))"
+                        class="px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+                        title="Año"
+                    >
+                        <option v-for="a in aniosDisponibles" :key="a" :value="a">{{ a }}</option>
+                    </select>
                 </div>
                 <button 
                     @click="emit('next-month')"
@@ -140,6 +162,14 @@ const irAOrden = () => {
                     class="px-3 py-1.5 rounded bg-yellow-600 text-white hover:bg-yellow-700 focus:outline-none focus:ring-2 focus:ring-yellow-400 transition-colors duration-200"
                 >
                     Exportar a Excel
+                </button>
+
+                <button
+                    v-if="user && user.role === 'admin' && selectedCount > 0 && ['caja', 'banco'].includes(tablaVisible)"
+                    @click="emit('eliminar-seleccionados')"
+                    class="px-3 py-1.5 rounded bg-red-700 text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-400 transition-colors duration-200"
+                >
+                    Eliminar seleccionados ({{ selectedCount }})
                 </button>
 
                 <!-- Botones para recalcular (solo admin) -->

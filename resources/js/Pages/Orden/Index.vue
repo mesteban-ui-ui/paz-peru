@@ -265,6 +265,17 @@ const moverAPosicion = async (id, descripcionActual) => {
     }
 }
 
+const esTablaCaja = computed(() => String(tablaSeleccionada.value || '').startsWith('am_caja_proyecto_'))
+const esTablaBanco = computed(() => String(tablaSeleccionada.value || '').startsWith('am_banco_proyecto_'))
+
+const etiquetaColumna = (col) => {
+    if (col === 'n_acta') {
+        if (esTablaCaja.value) return 'n_caja'
+        if (esTablaBanco.value) return 'n_banco'
+    }
+    return col
+}
+
 const regresar = () => {
     router.visit('/proyectos')
 }
@@ -360,12 +371,9 @@ const formatDate = (value) => {
                     <table class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50">
                             <tr>
-                                <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-16">
-                                    ID
-                                </th>
                                 <th v-for="col in columnas.filter(c => c !== 'id')" :key="col"
                                     class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                    {{ col }}
+                                    {{ etiquetaColumna(col) }}
                                 </th>
                                 <th
                                     class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -374,15 +382,7 @@ const formatDate = (value) => {
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
-                            <tr v-for="(row, index) in datos" :key="row.id" class="hover:bg-gray-50 transition duration-150">
-                                <!-- ID con posición -->
-                                <td class="px-4 py-3 text-center text-sm font-mono font-bold">
-                                    <span class="inline-flex items-center justify-center w-12 px-2 py-1 bg-gray-100 rounded-full text-xs">
-                                        #{{ index + 1 }}
-                                    </span>
-                                </td>
-                                
-                                <!-- Demás columnas -->
+                            <tr v-for="row in datos" :key="row.id" class="hover:bg-gray-50 transition duration-150">
                                 <td v-for="col in columnas.filter(c => c !== 'id')" :key="col" class="px-4 py-3 text-sm text-gray-900">
                                     <span v-if="col === 'fecha'" class="text-gray-600">
                                         {{ formatDate(row[col]) }}

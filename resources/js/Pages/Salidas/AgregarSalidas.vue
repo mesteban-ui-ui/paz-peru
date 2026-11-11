@@ -1120,10 +1120,6 @@ const mostrarInfoStock = computed(() => {
             <div class="flex items-center justify-between mb-2">
               <h3 class="font-bold text-gray-900 dark:text-gray-100">Actas del proyecto</h3>
               <div class="flex items-center gap-1">
-                <Link :href="`/proyectos/${proyecto.id}/actas/panel`"
-                  class="px-2 py-1 text-xs rounded bg-blue-600 hover:bg-blue-700 text-white">
-                  Gestionar
-                </Link>
                 <button @click="fetchActasGuardadas"
                   class="px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100">
                   Actualizar

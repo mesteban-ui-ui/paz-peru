@@ -173,6 +173,14 @@ Route::get('proyectos/{proyecto}/inventario-salidas', [InventarioSalidaControlle
 
 
     Route::middleware(['auth'])->group(function () {
+        // Borrado masivo (debe declararse antes de las rutas con {id})
+        Route::delete('proyectos/{proyecto}/amcaja/bulk', [AmMovimientoController::class, 'destroyCajaBulk'])
+            ->middleware('admin')
+            ->name('proyectos.amcaja.bulk');
+        Route::delete('proyectos/{proyecto}/ambanco/bulk', [AmMovimientoController::class, 'destroyBancoBulk'])
+            ->middleware('admin')
+            ->name('proyectos.ambanco.bulk');
+
         // Caja
         Route::get('proyectos/{proyecto}/amcaja/{id}/edit', [AmMovimientoController::class, 'editCaja'])
             ->name('proyectos.amcaja.edit');

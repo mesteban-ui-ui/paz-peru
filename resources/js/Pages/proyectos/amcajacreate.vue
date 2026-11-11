@@ -49,6 +49,12 @@ const metas = ref({
   b: { next_n_acta: null, last_n_acta: null, previous_saldo: 0, tabla: null },
 })
 
+const tablaInicial = (() => {
+  if (typeof window === 'undefined') return 'c'
+  const tabla = new URLSearchParams(window.location.search).get('tabla')
+  return tabla === 'banco' ? 'b' : 'c'
+})()
+
 const errors = ref({})
 const tableError = ref(null)
 const localError = ref(null)
@@ -60,6 +66,12 @@ const submitError = ref('')
 function formatCurrency(v) {
   const n = Number(v || 0)
   return n.toFixed(2)
+}
+
+function numeroActa(valor) {
+  if (valor === null || valor === undefined) return null
+  const m = String(valor).match(/(\d+)(?!.*\d)/)
+  return m ? parseInt(m[1], 10) : null
 }
 
 const sugerenciasActividad = computed(() => {
@@ -79,7 +91,25 @@ const sugerenciasActividad = computed(() => {
 const previousSaldo = computed(() => {
   const t = currentType.value || 'c'
   const datos = t === 'c' ? caja.value : banco.value
+  const nuevoNumero = numeroActa(form.value.n_acta)
+
   if (datos.length > 0) {
+    if (nuevoNumero !== null) {
+      let anterior = null
+      let numeroAnterior = null
+
+      for (const item of datos) {
+        const num = numeroActa(item.n_acta)
+        if (num === null || num >= nuevoNumero) continue
+        if (numeroAnterior === null || num > numeroAnterior) {
+          numeroAnterior = num
+          anterior = item
+        }
+      }
+
+      return anterior ? Number(anterior.saldo || 0) : 0
+    }
+
     return Number(datos[datos.length - 1].saldo || 0)
   }
   return Number(metas.value[t].previous_saldo || 0)
@@ -114,16 +144,13 @@ function determineTargetTypeFromNActa(nActa) {
 }
 
 const suggestedTableFullName = computed(() => {
-  const source = form.value.n_acta || metas.value.c.next_n_acta || metas.value.b.next_n_acta || ''
-  const res = determineTargetTypeFromNActa(source)
-  if (!res.ok) return '—'
-  return tablaCompletaPara(res.type)
+  const res = determineTargetTypeFromNActa(form.value.n_acta)
+  return tablaCompletaPara(res.ok ? res.type : tablaInicial)
 })
 
 const currentType = computed(() => {
-  const source = form.value.n_acta || metas.value.c.next_n_acta || metas.value.b.next_n_acta || ''
-  const res = determineTargetTypeFromNActa(source)
-  return res.ok ? res.type : null
+  const res = determineTargetTypeFromNActa(form.value.n_acta)
+  return res.ok ? res.type : tablaInicial
 })
 
 const currentSuggested = computed(() => {
@@ -181,10 +208,12 @@ function onNActaInput() {
   if (trimmed.length === 0) return
 
   const res = determineTargetTypeFromNActa(trimmed)
-  if (!res.ok) {
-    tableError.value = res.error
-  } else {
+  if (res.ok) {
     fetchMeta(res.type)
+  } else if (/^\d+$/.test(trimmed)) {
+    fetchMeta(tablaInicial)
+  } else {
+    tableError.value = res.error
   }
 }
 
@@ -201,9 +230,18 @@ function validateForm() {
 
   if (!form.value.fecha) errors.value.fecha = 'Fecha es requerida.'
 
-  const res = determineTargetTypeFromNActa(form.value.n_acta)
-  if (form.value.n_acta && !res.ok) {
+  const nActaRaw = (form.value.n_acta || '').trim()
+  const res = determineTargetTypeFromNActa(nActaRaw)
+  const soloNumero = /^\d+$/.test(nActaRaw)
+  if (nActaRaw && !res.ok && !soloNumero) {
     errors.value.n_acta = res.error || 'N° Acta inválido.'
+  } else if (nActaRaw && (res.ok || soloNumero)) {
+    const lista = currentType.value === 'c' ? caja.value : banco.value
+    const numNuevo = numeroActa(nActaRaw)
+    const existe = numNuevo !== null && lista.some(it => numeroActa(it.n_acta) === numNuevo)
+    if (existe) {
+      errors.value.n_acta = `El N° ${form.value.n_acta.trim()} ya está registrado. Use otro número.`
+    }
   }
 
   if (form.value.descripcion && form.value.descripcion.length > 47) {
@@ -222,7 +260,15 @@ if (csrfMeta?.content) {
 }
 
 const volverATabla = () => {
-  window.location.href = `/proyectos/${props.proyecto.id}/inventario-salidas`;
+  const current = new URLSearchParams(window.location.search);
+  const hoy = new Date();
+  const params = new URLSearchParams({
+    tab: 'Contabilidad',
+    tabla: current.get('tabla') || 'caja',
+    mes: current.get('mes') || String(hoy.getMonth() + 1),
+    anio: current.get('anio') || String(hoy.getFullYear()),
+  });
+  window.location.href = `/proyectos/${props.proyecto.id}/inventario-salidas?${params.toString()}`;
 };
 
 // ---- CONTROL MUTUO ingresos/egresos ----
@@ -407,16 +453,20 @@ async function onSubmit() {
 
   // determinar prefijo / tabla como antes
   let prefixToSend = null
-  if (!form.value.n_acta || form.value.n_acta.trim() === '') {
+  const nActaRaw = (form.value.n_acta || '').trim()
+  if (nActaRaw === '') {
     prefixToSend = currentType.value || 'c'
     localError.value = 'N° Acta vacío — se usará prefijo "' + prefixToSend.toUpperCase() + '" por defecto. Corrígelo si quieres otro.'
   } else {
-    const res = determineTargetTypeFromNActa(form.value.n_acta)
-    if (!res.ok) {
+    const res = determineTargetTypeFromNActa(nActaRaw)
+    if (res.ok) {
+      prefixToSend = res.type
+    } else if (/^\d+$/.test(nActaRaw)) {
+      prefixToSend = tablaInicial
+    } else {
       tableError.value = res.error || 'Prefijo inválido.'
       return
     }
-    prefixToSend = res.type
   }
 
   const targetTable = tablaCompletaPara(prefixToSend)
@@ -425,8 +475,20 @@ async function onSubmit() {
     return
   }
 
+  let nActaToSend = form.value.n_acta && form.value.n_acta.trim() !== ''
+    ? form.value.n_acta.trim()
+    : (metas.value[prefixToSend].next_n_acta || '')
+  // Normalizar si solo es número
+  if (/^\d+$/.test(nActaToSend)) {
+    nActaToSend = prefixToSend.toUpperCase() + '-' + nActaToSend.padStart(3, '0')
+  } else if (/^[cbCB]\s*-?\s*(\d+)$/.test(nActaToSend)) {
+    const m = nActaToSend.match(/^[cbCB]\s*-?\s*(\d+)$/)
+    nActaToSend = prefixToSend.toUpperCase() + '-' + m[1].padStart(3, '0')
+  }
+
   const payload = {
-    n_acta: form.value.n_acta || metas.value[prefixToSend].next_n_acta,
+    n_acta: nActaToSend,
+    prefix: prefixToSend,
     fecha: form.value.fecha,
     descripcion: form.value.descripcion || '',
     presupuestario: form.value.presupuestario || '----------',

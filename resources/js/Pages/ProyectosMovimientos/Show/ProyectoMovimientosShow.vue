@@ -1,7 +1,7 @@
 <script setup>
 import { Head, router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 
 // Componentes modulares
 import HeaderTabs from './Components/SharedMovimientos/HeaderTabs.vue';
@@ -24,16 +24,47 @@ const props = defineProps({
 // Usar auth.user si existe, de lo contrario usar user
 const currentUser = props.auth?.user || props.user;
 
-const pestañaActiva = ref('inventario');
+const tabsValidas = ['inventario', 'salidas', 'Precios', 'Contabilidad'];
+
+const getTabFromUrl = () => {
+    if (typeof window === 'undefined') return 'inventario';
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab');
+    return tabsValidas.includes(tab) ? tab : 'inventario';
+};
+
+const pestañaActiva = ref(getTabFromUrl());
 
 const cambiarPestana = (tab) => {
+    if (!tabsValidas.includes(tab)) tab = 'inventario';
     pestañaActiva.value = tab;
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', tab);
+    window.history.replaceState({}, '', url.toString());
 };
+
+onMounted(() => {
+    const tab = getTabFromUrl();
+    if (tab !== pestañaActiva.value) {
+        pestañaActiva.value = tab;
+    }
+});
 
 // Funciones de navegación
 const agregarInventario = () => router.visit(`/proyectos/${props.proyecto.id}/inventarios/create`);
 const agregarSalida = () => router.visit(`/proyectos/${props.proyecto.id}/salidas/create`);
-const agregarAM = () => router.visit(`/proyectos/${props.proyecto.id}/am/create`);
+const agregarAM = () => {
+    const current = new URLSearchParams(window.location.search);
+    const hoy = new Date();
+    const params = new URLSearchParams({
+        tab: 'Contabilidad',
+        tabla: current.get('tabla') || 'caja',
+        mes: current.get('mes') || String(hoy.getMonth() + 1),
+        anio: current.get('anio') || String(hoy.getFullYear()),
+    });
+    router.visit(`/proyectos/${props.proyecto.id}/am/create?${params.toString()}`);
+};
 const agregarEASY = () => router.visit(`/proyectos/${props.proyecto.id}/easy/create`);
 
 const exportarExcelProyecto = (proyecto) => {

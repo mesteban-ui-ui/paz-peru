@@ -1,6 +1,7 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { router } from '@inertiajs/vue3';
+import axios from 'axios';
 import CajaTable from './CajaTable.vue';
 import BancoTable from './BancoTable.vue';
 import EasyTable from './EasyTable.vue';
@@ -18,9 +19,50 @@ const props = defineProps({
 const emit = defineEmits(['agregar-am', 'agregar-easy']);
 
 // Estados específicos de contabilidad
-const tablaVisible = ref('caja');
-const mesActivo = ref(new Date().getMonth() + 1);
-const anioActivo = ref(new Date().getFullYear());
+const getInitialState = () => {
+    const hoy = new Date();
+    const defaults = {
+        tabla: 'caja',
+        mes: hoy.getMonth() + 1,
+        anio: hoy.getFullYear(),
+    };
+
+    if (typeof window === 'undefined') return defaults;
+
+    const params = new URLSearchParams(window.location.search);
+    const tablaParam = params.get('tabla');
+    const mesParam = Number(params.get('mes'));
+    const anioParam = Number(params.get('anio'));
+
+    return {
+        tabla: ['caja', 'banco', 'easy'].includes(tablaParam) ? tablaParam : defaults.tabla,
+        mes: Number.isInteger(mesParam) && mesParam >= 1 && mesParam <= 12 ? mesParam : defaults.mes,
+        anio: Number.isInteger(anioParam) && anioParam > 1900 ? anioParam : defaults.anio,
+    };
+};
+
+const initialState = getInitialState();
+
+const tablaVisible = ref(initialState.tabla);
+const mesActivo = ref(initialState.mes);
+const anioActivo = ref(initialState.anio);
+const selectedIds = ref([]);
+
+const syncUrl = () => {
+    if (typeof window === 'undefined') return;
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('tabla', tablaVisible.value);
+    url.searchParams.set('mes', String(mesActivo.value));
+    url.searchParams.set('anio', String(anioActivo.value));
+    window.history.replaceState({}, '', url.pathname + '?' + url.searchParams.toString());
+};
+
+onMounted(syncUrl);
+
+const limpiarSeleccion = () => {
+    selectedIds.value = [];
+};
 
 const tablaCaja = computed(() => {
     const base = props.proyecto.table_suffix
@@ -35,6 +77,22 @@ const tablaBanco = computed(() => {
 
     return `am_banco_proyecto_${base}`;
 });
+const numeroActa = (item) => {
+    const match = String(item?.n_acta || '').match(/\d+/);
+    return match ? parseInt(match[0], 10) : Number.POSITIVE_INFINITY;
+};
+
+const ordenarPorNumeroActa = (a, b) => {
+    const numA = numeroActa(a);
+    const numB = numeroActa(b);
+
+    if (numA !== numB) {
+        return numA - numB;
+    }
+
+    return String(a.fecha || '').localeCompare(String(b.fecha || ''));
+};
+
 // Computed para filtros por mes
 const actasCajaFiltradas = computed(() => {
     return (props.caja || [])
@@ -47,19 +105,7 @@ const actasCajaFiltradas = computed(() => {
 
             return mes === mesActivo.value && anio === anioActivo.value;
         })
-        .sort((a, b) => {
-
-            // primero ordenar por fecha
-            if (a.fecha !== b.fecha) {
-                return a.fecha.localeCompare(b.fecha);
-            }
-
-            // luego ordenar por numero de acta
-            const numA = parseInt(a.n_acta?.match(/\d+/)?.[0] || 0);
-            const numB = parseInt(b.n_acta?.match(/\d+/)?.[0] || 0);
-
-            return numA - numB;
-        });
+        .sort(ordenarPorNumeroActa);
 });
 
 const actasBancoFiltradas = computed(() => {
@@ -73,17 +119,7 @@ const actasBancoFiltradas = computed(() => {
 
             return mes === mesActivo.value && anio === anioActivo.value;
         })
-        .sort((a, b) => {
-
-            if (a.fecha !== b.fecha) {
-                return a.fecha.localeCompare(b.fecha);
-            }
-
-            const numA = parseInt(a.n_acta?.match(/\d+/)?.[0] || 0);
-            const numB = parseInt(b.n_acta?.match(/\d+/)?.[0] || 0);
-
-            return numA - numB;
-        });
+        .sort(ordenarPorNumeroActa);
 });
 
 const itemsEasyFiltrados = computed(() =>
@@ -96,6 +132,23 @@ const itemsEasyFiltrados = computed(() =>
     })
 );
 
+const aniosDisponibles = computed(() => {
+    const anios = new Set();
+    anios.add(new Date().getFullYear());
+    anios.add(anioActivo.value);
+
+    const agregarAnio = (fecha) => {
+        if (!fecha) return;
+        const anio = parseInt(String(fecha).substring(0, 4));
+        if (Number.isInteger(anio) && anio > 1900) anios.add(anio);
+    };
+
+    [...(props.caja || []), ...(props.banco || []), ...(props.easy || [])]
+        .forEach(item => agregarAnio(item.fecha || item.created_at));
+
+    return Array.from(anios).sort((a, b) => a - b);
+});
+
 // Funciones de navegación
 const prevMonth = () => {
     if (mesActivo.value === 1) { 
@@ -104,6 +157,8 @@ const prevMonth = () => {
     } else { 
         mesActivo.value--; 
     }
+    limpiarSeleccion();
+    syncUrl();
 };
 
 const nextMonth = () => {
@@ -113,15 +168,79 @@ const nextMonth = () => {
     } else { 
         mesActivo.value++; 
     }
+    limpiarSeleccion();
+    syncUrl();
+};
+
+const setMesAnio = (mes, anio) => {
+    const mesNum = Number(mes);
+    const anioNum = Number(anio);
+
+    if (Number.isInteger(mesNum) && mesNum >= 1 && mesNum <= 12) {
+        mesActivo.value = mesNum;
+    }
+    if (Number.isInteger(anioNum) && anioNum > 1900) {
+        anioActivo.value = anioNum;
+    }
+
+    limpiarSeleccion();
+    syncUrl();
 };
 
 const setTabla = (tipo) => {
     tablaVisible.value = tipo;
+    limpiarSeleccion();
+    syncUrl();
 };
 
 const exportarExcel = () => {
     const url = `/proyectos/${props.proyecto.id}/exportar-contabilidad-multiples?mes=${mesActivo.value}&anio=${anioActivo.value}`;
     window.location.href = url;
+};
+
+const eliminarSeleccionados = async () => {
+    if (selectedIds.value.length === 0) return;
+
+    if (!['caja', 'banco'].includes(tablaVisible.value)) return;
+
+    const cantidad = selectedIds.value.length;
+    const tipo = tablaVisible.value;
+
+    const confirm = await Swal.fire({
+        title: 'Eliminar seleccionados',
+        text: `¿Seguro que deseas eliminar ${cantidad} registro(s) de ${tipo === 'caja' ? 'Caja' : 'Banco'}?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, eliminar',
+        cancelButtonText: 'Cancelar'
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    try {
+        const segmento = tipo === 'caja' ? 'amcaja' : 'ambanco';
+
+        await axios.delete(`/proyectos/${props.proyecto.id}/${segmento}/bulk`, {
+            data: { ids: selectedIds.value }
+        });
+
+        await Swal.fire(
+            'Correcto',
+            `Se eliminaron ${cantidad} registro(s) correctamente.`,
+            'success'
+        );
+
+        limpiarSeleccion();
+        router.reload();
+    } catch (error) {
+        console.error(error.response?.data);
+
+        Swal.fire(
+            'Error',
+            error.response?.data?.message || 'No se pudieron eliminar los registros.',
+            'error'
+        );
+    }
 };
 
 const recalcularCaja = async () => {
@@ -249,15 +368,19 @@ const irAOrden = () => {
             :tablaVisible="tablaVisible"
             :mesActivo="mesActivo"
             :anioActivo="anioActivo"
+            :aniosDisponibles="aniosDisponibles"
             :user="user"
+            :selectedCount="selectedIds.length"
             @set-tabla="setTabla"
             @prev-month="prevMonth"
             @next-month="nextMonth"
+            @set-mes-anio="setMesAnio"
             @agregar-am="() => emit('agregar-am')"
             @agregar-easy="() => emit('agregar-easy')"
             @exportar-excel="exportarExcel"
             @recalcular-caja="recalcularCaja"
             @recalcular-banco="recalcularBanco"
+            @eliminar-seleccionados="eliminarSeleccionados"
             @ir-a-orden="irAOrden"
         />
 
@@ -266,6 +389,7 @@ const irAOrden = () => {
             <!-- Caja -->
             <CajaTable 
                 v-if="tablaVisible === 'caja'"
+                v-model:selectedIds="selectedIds"
                 :proyecto="proyecto"
                 :actas="actasCajaFiltradas"
                 :mesActivo="mesActivo"
@@ -278,6 +402,7 @@ const irAOrden = () => {
             <!-- Banco -->
             <BancoTable 
                 v-if="tablaVisible === 'banco'"
+                v-model:selectedIds="selectedIds"
                 :proyecto="proyecto"
                 :actas="actasBancoFiltradas"
                 :mesActivo="mesActivo"

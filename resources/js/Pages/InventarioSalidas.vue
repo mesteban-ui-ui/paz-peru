@@ -35,6 +35,29 @@ const toggleComentario = (id) => {
 const pestañaActiva = ref('inventario');
 const filtroInventario = ref('');
 const tablaVisible = ref('caja');
+
+function saveInvContext(){
+    try {
+        sessionStorage.setItem('inv_salidas_context', JSON.stringify({
+            mes: mesActivo.value,
+            anio: anioActivo.value,
+            tab: pestañaActiva.value,
+            tabla: tablaVisible.value,
+            proyecto: props.proyecto?.id
+        }))
+    } catch (e) {}
+}
+
+function syncInvUrl(){
+    try {
+        const url = new URL(window.location.href)
+        url.searchParams.set('tab', pestañaActiva.value)
+        url.searchParams.set('tabla', tablaVisible.value)
+        url.searchParams.set('mes', mesActivo.value)
+        url.searchParams.set('anio', anioActivo.value)
+        history.replaceState({}, '', url.pathname + '?' + url.searchParams.toString())
+    } catch (e) {}
+}
 const filtroSalidas = ref('');
 const filtroCategoria = ref("todos");
 const filtroStock = ref(false);
@@ -110,10 +133,21 @@ function getAnio(fecha) {
 function prevMonth() {
     if (mesActivo.value === 1) { mesActivo.value = 12; anioActivo.value--; }
     else mesActivo.value--;
+    saveInvContext()
+    syncInvUrl()
 }
 function nextMonth() {
     if (mesActivo.value === 12) { mesActivo.value = 1; anioActivo.value++; }
     else mesActivo.value++;
+    saveInvContext()
+    syncInvUrl()
+}
+
+function setMesAnio(m, a){
+    mesActivo.value = Number(m)
+    anioActivo.value = Number(a)
+    saveInvContext()
+    syncInvUrl()
 }
 function nombreMes(m) {
     const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -145,6 +179,8 @@ const badgeClass = computed(() => {
 
 const setTabla = (tipo) => {
     tablaVisible.value = tipo
+    saveInvContext()
+    syncInvUrl()
 }
 /* ==========================
 📌 COMPUTED / ESTADOS SIMPLIFICADOS PARA "PRECIOS"
@@ -422,7 +458,7 @@ const exportarExcelProyecto = (proyecto) => {
 /* ==========================
 📌 FUNCIONES DE CONTROL DE VISTA
 ========================== */
-const cambiarPestana = (tab) => pestañaActiva.value = tab;
+const cambiarPestana = (tab) => { pestañaActiva.value = tab; saveInvContext(); syncInvUrl(); };
 const toggleOrdenInventario = () => ordenInventarioAsc.value = !ordenInventarioAsc.value;
 const toggleOrdenSalidas = () => ordenSalidasAsc.value = !ordenSalidasAsc.value;
 
@@ -1296,7 +1332,34 @@ const verVinculacion = async (acta, tipo = 'caja') => {
 }
 
 // montar y watchers
-onMounted(() => loadVinculacionesBatch(tablaVisible.value === 'caja' ? 'caja' : 'banco'))
+onMounted(() => {
+    try {
+        const url = new URL(window.location.href)
+        const t = url.searchParams.get('tab')
+        const ta = url.searchParams.get('tabla')
+        const m = url.searchParams.get('mes')
+        const a = url.searchParams.get('anio')
+        if (t) pestañaActiva.value = t
+        if (ta && ['caja','banco','easy'].includes(ta)) tablaVisible.value = ta
+        if (m) mesActivo.value = Number(m)
+        if (a) anioActivo.value = Number(a)
+    } catch (e) {}
+    try {
+        const ctx = sessionStorage.getItem('inv_salidas_context')
+        if (ctx) {
+            const p = JSON.parse(ctx)
+            if (p && p.proyecto == props.proyecto?.id) {
+                if (! (new URL(window.location.href)).searchParams.get('tab') && p.tab) pestañaActiva.value = p.tab
+                if (! (new URL(window.location.href)).searchParams.get('tabla') && p.tabla) tablaVisible.value = p.tabla
+                if (! (new URL(window.location.href)).searchParams.get('mes') && p.mes) mesActivo.value = Number(p.mes)
+                if (! (new URL(window.location.href)).searchParams.get('anio') && p.anio) anioActivo.value = Number(p.anio)
+            }
+        }
+    } catch (e) {}
+    saveInvContext()
+    syncInvUrl()
+    loadVinculacionesBatch(tablaVisible.value === 'caja' ? 'caja' : 'banco')
+})
 
 watch(tablaVisible, (nv) => {
     const tipo = nv === 'caja' ? 'caja' : 'banco'
@@ -1624,7 +1687,7 @@ const enviarAInventario = () => {
                             ? 'bg-blue-600 text-white'
                             : 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600'
                     ]">
-                        Salidas
+                        Actas
                     </button>
                 </div>
             </div>
@@ -2369,18 +2432,16 @@ const enviarAInventario = () => {
                                     class="px-3 py-1.5 rounded-r">Easy</button>
                             </div>
 
-                            <!-- Selector mes/año simple -->
-                            <div
-                                class="flex items-center gap-2 p-2 border rounded bg-gray-50 dark:text-white dark:bg-gray-900">
-                                <button @click="prevMonth"
-                                    class="px-3 py-1 rounded bg-gray-100 dark:bg-gray-700">‹</button>
-                                <div class="px-4 text-center">
-                                    <div class="text-sm text-gray-500">Mes / Año</div>
-                                    <div class="text-base font-medium">{{ nombreMes(mesActivo) }} {{ anioActivo }}</div>
-                                </div>
-                                <button @click="nextMonth"
-                                    class="px-3 py-1 rounded bg-gray-100 dark:bg-gray-700">›</button>
-
+                            <!-- Selector mes/año -->
+                            <div class="flex items-center gap-1 p-1 border rounded bg-gray-50 dark:text-white dark:bg-gray-900">
+                                <button @click="prevMonth" class="px-2 py-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700" title="Mes anterior">‹</button>
+                                <select :value="mesActivo" @change="setMesAnio($event.target.value, anioActivo)" class="px-2 py-1 rounded border bg-white dark:bg-gray-800 dark:text-white text-sm cursor-pointer">
+                                    <option v-for="m in [1,2,3,4,5,6,7,8,9,10,11,12]" :key="m" :value="m">{{ nombreMes(m) }}</option>
+                                </select>
+                                <select :value="anioActivo" @change="setMesAnio(mesActivo, $event.target.value)" class="px-2 py-1 rounded border bg-white dark:bg-gray-800 dark:text-white text-sm cursor-pointer">
+                                    <option v-for="a in Array.from({length: 30}, (_,i)=> new Date().getFullYear()-20+i)" :key="a" :value="a">{{ a }}</option>
+                                </select>
+                                <button @click="nextMonth" class="px-2 py-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700" title="Mes siguiente">›</button>
                             </div>
 
                             <!-- Acciones -->
