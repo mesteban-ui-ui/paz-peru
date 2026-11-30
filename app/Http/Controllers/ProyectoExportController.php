@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\File;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 
 
@@ -180,16 +181,16 @@ class ProyectoExportController extends Controller
         $fechaHora = Carbon::now()->format('Y-m-d_H-i-s');
         $nombreArchivo = "proyecto_{$modelo->nombre}_{$fechaHora}.xlsx";
 
-        $carpeta = public_path('excel_consulta');
-        if (!is_dir($carpeta)) {
-            mkdir($carpeta, 0755, true);
+        $carpeta = storage_path('app/excel_consulta');
+        if (!File::exists($carpeta)) {
+            File::makeDirectory($carpeta, 0755, true);
         }
         $rutaArchivo = $carpeta . '/' . $nombreArchivo;
 
         $writer = new Xlsx($spreadsheet);
         $writer->save($rutaArchivo);
 
-        return response()->download($rutaArchivo);
+        return response()->download($rutaArchivo, $nombreArchivo)->deleteFileAfterSend(true);
     }
 }
 

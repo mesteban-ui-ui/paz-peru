@@ -33,9 +33,9 @@ class ProyectoContabilidadExportController extends Controller
         $c5_dir = $request->query('direccion', $proyectoRow->direccion ?? 'Dirección: Jr. Faustino Sánchez Carrión N° 117 - Amarilis - Huánuco ');
 
         // Logo principal (ruta por query o por defecto)
-        $logo_path = $request->query('logo_path', public_path('images/logo.png'));
+        $logo_path = public_path('images/'.basename((string) $request->query('logo_path', 'logo.png')));
         // Logo secundario (col J-K final)
-        $logo2_path = $request->query('logo2_path', public_path('images/logo_secundario.png'));
+        $logo2_path = public_path('images/'.basename((string) $request->query('logo2_path', 'logo_secundario.png')));
         // ====================================================
 
         $tableSuffix = $proyectoRow->table_suffix

@@ -234,6 +234,12 @@ if (Test-Path -LiteralPath $hotFile) {
     Write-Ok "Eliminado public/hot (Laravel ya no usara el servidor Vite de desarrollo)"
 }
 
+$legacyExcelDir = Join-Path $root "public\excel_consulta"
+if (Test-Path -LiteralPath $legacyExcelDir) {
+    Remove-Item -LiteralPath $legacyExcelDir -Recurse -Force
+    Write-Ok "Eliminada carpeta publica obsoleta public/excel_consulta"
+}
+
 Write-Step "Creando carpetas necesarias"
 $requiredDirs = @(
     "storage\app\public",
@@ -242,7 +248,7 @@ $requiredDirs = @(
     "storage\framework\views",
     "storage\logs",
     "bootstrap\cache",
-    "public\excel_consulta"
+    "storage\app\excel_consulta"
 )
 foreach ($dir in $requiredDirs) {
     $fullDir = Join-Path $root $dir

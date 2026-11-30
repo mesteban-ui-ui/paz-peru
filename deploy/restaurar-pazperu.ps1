@@ -6,7 +6,7 @@
 .DESCRIPTION
     Sin -SqlFile usa el respaldo .sql mas reciente de -BackupDir.
     -DropDatabase elimina y recrea la base antes de importar (recomendado).
-    -RestoreFiles restaura storage\ y public\excel_consulta\ desde los .zip
+    -RestoreFiles restaura storage\ desde los .zip
     mas recientes de -BackupDir.
 
 .EXAMPLE
@@ -192,12 +192,12 @@ if ($excelSource) {
     if (-not (Test-Path -LiteralPath $excelSource)) {
         Write-Warn "No existe el ZIP de excel: $excelSource"
     } else {
-        $publicDir = Join-Path $AppRoot "public"
-        if (-not (Test-Path -LiteralPath $publicDir)) {
-            New-Item -ItemType Directory -Path $publicDir -Force | Out-Null
+        $storageAppDir = Join-Path $AppRoot "storage\app"
+        if (-not (Test-Path -LiteralPath $storageAppDir)) {
+            New-Item -ItemType Directory -Path $storageAppDir -Force | Out-Null
         }
-        Expand-Archive -LiteralPath $excelSource -DestinationPath $publicDir -Force
-        Write-Ok "excel_consulta restaurado en $publicDir"
+        Expand-Archive -LiteralPath $excelSource -DestinationPath $storageAppDir -Force
+        Write-Ok "excel_consulta restaurado en $storageAppDir"
     }
 }
 

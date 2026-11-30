@@ -914,14 +914,14 @@ class SalidaController extends Controller
         $fechaHora = Carbon::now()->format('Y-m-d_H-i-s');
         $fileName = "proyecto_{$proyecto->id}_{$fechaHora}.xlsx";
 
-        $folder = public_path('excel_consulta');
+        $folder = storage_path('app/excel_consulta');
         if (!is_dir($folder)) mkdir($folder, 0755, true);
         $path = $folder . '/' . $fileName;
 
         $writer = new Xlsx($spreadsheet);
         $writer->save($path);
 
-        return response()->download($path);
+        return response()->download($path, $fileName)->deleteFileAfterSend(true);
     }
 
     public function productosProyecto(Request $request, Proyecto $proyecto)

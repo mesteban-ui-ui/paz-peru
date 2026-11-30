@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Genera un volcado .sql de la base de datos y un .zip con storage\ y
-    public\excel_consulta\. Borra respaldos mas antiguos que -RetentionDays.
+    storage\app\excel_consulta\. Borra respaldos mas antiguos que -RetentionDays.
 
 .EXAMPLE
     .\deploy\backup-pazperu.ps1
@@ -101,7 +101,7 @@ Write-Ok "BD: $sqlPath"
 
 Write-Step "Archivos (storage y excel_consulta)"
 $storageDir = Join-Path $AppRoot "storage"
-$excelDir = Join-Path $AppRoot "public\excel_consulta"
+$excelDir = Join-Path $AppRoot "storage\app\excel_consulta"
 
 if (Test-Path -LiteralPath $storageDir) {
     $storageZip = Join-Path $BackupDir "pazperu-storage-$stamp.zip"
@@ -116,7 +116,7 @@ if (Test-Path -LiteralPath $excelDir) {
     Compress-Archive -Path $excelDir -DestinationPath $excelZip -CompressionLevel Optimal -Force
     Write-Ok "Excel: $excelZip"
 } else {
-    Write-Warn "No se encontro public\excel_consulta\. Se omite su respaldo."
+    Write-Warn "No se encontro storage\app\excel_consulta\. Se omite su respaldo."
 }
 
 Write-Step "Limpieza de respaldos antiguos"

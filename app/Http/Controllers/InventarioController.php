@@ -334,7 +334,7 @@ class InventarioController extends Controller
 
         $datos = DB::table($tablaInventario)->get();
 
-        $carpeta = public_path('excel_consulta');
+        $carpeta = storage_path('app/excel_consulta');
         if (!File::exists($carpeta)) {
             File::makeDirectory($carpeta, 0755, true);
         }
@@ -345,7 +345,7 @@ class InventarioController extends Controller
 
         (new FastExcel($datos))->export($rutaArchivo);
 
-        return response()->download($rutaArchivo);
+        return response()->download($rutaArchivo, $nombreArchivo)->deleteFileAfterSend(true);
     }
     public function recibir(Proyecto $proyecto, Request $request)
     {

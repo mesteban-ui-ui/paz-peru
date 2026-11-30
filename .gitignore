@@ -15,6 +15,7 @@
 /node_modules
 /public/build
 /public/excel_consulta
+/storage/app/excel_consulta
 /public/hot
 /public/storage
 /storage/*.key
