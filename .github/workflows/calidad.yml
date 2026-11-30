@@ -1,0 +1,36 @@
+name: Calidad
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  php:
+    name: PHP 8.2 - auditoría y pruebas
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, gd, curl, dom, fileinfo
+          coverage: none
+
+      - name: Copiar entorno de pruebas
+        run: cp .env.example .env
+
+      - name: Instalar dependencias
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Generar clave de aplicación
+        run: php artisan key:generate --ansi
+
+      - name: Auditoría de seguridad
+        run: composer audit --locked
+
+      - name: Pruebas
+        run: php artisan test
