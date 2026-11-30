@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Movimientos;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\UpdateMovimientoRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\Movimiento;
