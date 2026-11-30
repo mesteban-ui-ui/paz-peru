@@ -244,8 +244,8 @@ function validateForm() {
     }
   }
 
-  if (form.value.descripcion && form.value.descripcion.length > 47) {
-    errors.value.descripcion = 'Descripción debe tener máximo 47 caracteres.'
+  if (form.value.descripcion && form.value.descripcion.length > 80) {
+    errors.value.descripcion = 'Descripción debe tener máximo 80 caracteres.'
   }
 
 
@@ -618,9 +618,9 @@ const submitButtonLabel = computed(() => {
 
             <div class="md:col-span-2">
               <label class=" dark:text-white block text-sm font-medium">
-                Descripción <span class="text-xs  text-gray-500">({{ form.descripcion.length }}/47)</span>
+                Descripción <span class="text-xs  text-gray-500">({{ form.descripcion.length }}/80)</span>
               </label>
-              <textarea v-model="form.descripcion" maxlength="47"
+              <textarea v-model="form.descripcion" maxlength="80"
                 class="mt-1 w-full p-2 border rounded dark:text-white dark:bg-gray-700 " rows="3"></textarea>
               <p v-if="errors.descripcion" class="text-red-500 text-sm mt-1">{{ errors.descripcion }}</p>
             </div>

@@ -212,7 +212,7 @@ class ProyectoTablasService
             $table->integer('orden')->default(0);
             $table->string('n_acta')->nullable()->index();
             $table->date('fecha');
-            $table->string('descripcion', 64);
+            $table->string('descripcion', 80);
             $table->string('presupuestario')->nullable();
             $table->string('actividad')->nullable();
             $table->decimal('ingresos', 15, 2)->default(0);

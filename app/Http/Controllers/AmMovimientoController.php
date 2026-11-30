@@ -607,7 +607,7 @@ class AmMovimientoController extends Controller
         }
 
         $update = [
-            'descripcion' => $data['descripcion'] ?? null,
+            'descripcion' => isset($data['descripcion']) ? trim((string) $data['descripcion']) : '',
             'updated_at' => now(),
         ];
 
@@ -667,7 +667,7 @@ class AmMovimientoController extends Controller
         $data = $request->validate([
             'n_acta' => 'nullable|string|max:50',
             'fecha' => 'nullable|date',
-            'descripcion' => 'nullable|string|max:255',
+            'descripcion' => 'nullable|string|max:80',
             'presupuestario' => 'nullable|string|max:100',
             'actividad' => 'nullable|string|max:10',
             'ingresos' => 'nullable|numeric',
@@ -680,7 +680,7 @@ class AmMovimientoController extends Controller
 
         $update = [
             'fecha' => $data['fecha'] ?? null,
-            'descripcion' => $data['descripcion'] ?? null,
+            'descripcion' => isset($data['descripcion']) ? trim((string) $data['descripcion']) : '',
             'presupuestario' => $data['presupuestario'] ?? null,
             'actividad' => $data['actividad'] ?? null,
             // solo incluir ingresos/egresos si existen en la request
@@ -845,6 +845,14 @@ class AmMovimientoController extends Controller
         // Normalizar valores numéricos (evitar nulls)
         $data['ingresos'] = isset($data['ingresos']) ? number_format((float) $data['ingresos'], 2, '.', '') : '0.00';
         $data['egresos'] = isset($data['egresos']) ? number_format((float) $data['egresos'], 2, '.', '') : '0.00';
+
+        // 'descripcion' es NOT NULL en la tabla: evitar que un vacío provoque
+        // un error SQL y revierta toda la edición.
+        if (! array_key_exists('descripcion', $data) || $data['descripcion'] === null) {
+            $data['descripcion'] = '';
+        } else {
+            $data['descripcion'] = trim((string) $data['descripcion']);
+        }
 
         // Filtramos solo columnas existentes por seguridad
         $columns = Schema::getColumnListing($tabla);

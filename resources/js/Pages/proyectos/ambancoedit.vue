@@ -34,8 +34,8 @@ const form = useForm({
 const inventarioLocal = ref(false)
 
 // Flash messages
-const flashSuccess = computed(() => page.props.value?.flash?.success ?? null)
-const flashError = computed(() => page.props.value?.flash?.error ?? null)
+const flashSuccess = computed(() => page.props?.flash?.success ?? null)
+const flashError = computed(() => page.props?.flash?.error ?? null)
 
 function normalizeNActa(val) {
   if (val === null || val === undefined) return ''

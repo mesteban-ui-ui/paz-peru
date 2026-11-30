@@ -25,7 +25,7 @@
 
         <div>
           <label class="block text-sm font-medium dark:text-white">Descripción</label>
-          <textarea v-model="form.descripcion" maxlength="255" class="mt-1 w-full p-2 border rounded"
+          <textarea v-model="form.descripcion" maxlength="80" class="mt-1 w-full p-2 border rounded"
             rows="3"></textarea>
           <p v-if="form.errors.descripcion" class="text-red-500 text-sm">{{ form.errors.descripcion }}</p>
         </div>
@@ -127,8 +127,8 @@ const form = useForm({
 const inventarioLocal = ref(false) // por defecto 'No'; el usuario puede elegir 'Sí'
 
 // Flash messages
-const flashSuccess = computed(() => page.props.value?.flash?.success ?? null)
-const flashError = computed(() => page.props.value?.flash?.error ?? null)
+const flashSuccess = computed(() => page.props?.flash?.success ?? null)
+const flashError = computed(() => page.props?.flash?.error ?? null)
 
 function normalizeNActa(val) {
   if (val === null || val === undefined) return ''
