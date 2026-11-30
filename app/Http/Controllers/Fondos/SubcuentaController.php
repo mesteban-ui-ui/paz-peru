@@ -186,15 +186,7 @@ class SubcuentaController extends Controller
     }
     public function detalle($id)
     {
-        $movimientos = Movimiento::where('cuenta_general_id', $id)
-            ->orderBy('fecha')
-            ->orderBy('id')
-            ->get()
-            ->values(); // IMPORTANTE
-
-        return Inertia::render('Fondos/Detalle', [
-            'movimientos' => $movimientos,
-        ]);
+        return $this->show($id);
     }
 
     /**
