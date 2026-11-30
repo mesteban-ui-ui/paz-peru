@@ -154,8 +154,8 @@ const monedaLocal = props.acta.moneda_facturacion ?? '—';
 const monedaGestion = props.acta.moneda_gestion ?? '—';
 
 const page = usePage();
-const flashSuccess = computed(() => page.props.value?.flash?.success ?? null);
-const flashError = computed(() => page.props.value?.flash?.error ?? null);
+const flashSuccess = computed(() => page.props.flash?.success ?? null);
+const flashError = computed(() => page.props.flash?.error ?? null);
 
 async function submit() {
   // mostrar confirmación
