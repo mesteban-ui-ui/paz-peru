@@ -2,29 +2,30 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Rap2hpoutre\FastExcel\FastExcel;
-use App\Models\User;
 use App\Models\Salida;
+use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Rap2hpoutre\FastExcel\FastExcel;
 
 class UserController extends Controller
 {
     public function exportarUsuarios()
     {
-        $users = Salida::all();
+        $users = User::all();
 
-        // Ruta pública (pantalla principal = carpeta "public")
-        $filePath = public_path('usuarios.xlsx');
+        $carpeta = storage_path('app/excel_consulta');
+        if (! is_dir($carpeta)) {
+            mkdir($carpeta, 0755, true);
+        }
+        $filePath = $carpeta.'/usuarios.xlsx';
 
-        // Exportar el archivo
         (new FastExcel($users))->export($filePath);
 
-        // Retornar el archivo para su descarga
-        return response()->download($filePath);
+        return response()->download($filePath, 'usuarios.xlsx')->deleteFileAfterSend(true);
     }
 
-    public function exportarPdf(){
+    public function exportarPdf()
+    {
         $Salidas = Salida::all();
 
         $pdf = Pdf::loadView('pdf.Salida', compact('Salidas'));
